@@ -34,7 +34,7 @@
     "@vitejs/plugin-react": "^6.3.0",
     "croner": "^11.0.1",
     "jsdom": "^31.0.1",
-    "msw": "^3.0.6",
+    "msw": "^3.0.7",
     "oxlint": "^1.94.0",
     "typescript": "^7.0.2",
     "vite": "^8.3.8",
