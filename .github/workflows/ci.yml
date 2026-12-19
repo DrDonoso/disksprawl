@@ -29,7 +29,7 @@ jobs:
       # uv also installs Python. Keep both in step with the uv and python images in the Dockerfile.
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.13.13"
+          version: "0.13.15"
           python-version: "3.14"
       - name: uv.lock resolves from PyPI only
         run: |
@@ -68,7 +68,7 @@ jobs:
       # Python runs the synthetic server of the browser tests (scripts/smoke_server.py).
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.13.13"
+          version: "0.13.15"
           python-version: "3.14"
       # Keep Node in step with the node image in the Dockerfile.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
