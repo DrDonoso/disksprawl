@@ -1,9 +1,10 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
 import type { DemoStore } from '../demo/store'
 import { I18nRoot } from '../i18n'
-import { formatBytes, formatDateTime } from '../lib/format'
+import { formatBytes, formatDateTime, formatDelta, formatPercent } from '../lib/format'
 import { DirectoryPage } from './DirectoryPage'
 import { LineChart, type Point } from './LineChart'
 import { NOW } from '../test/clock'
@@ -93,6 +94,37 @@ describe('scan logs', () => {
     expect(files[0].name).toMatch(/^Backups_\d{4}-\d\d-\d\d_\d{4}\.log$/)
     const text = await files[0].blob?.text()
     for (const error of last.error_sample) expect(text).toContain(`  Error: /data/backups/${error.path}: ${error.message}\n`)
+  })
+})
+
+describe('comparison and history', () => {
+  test('the end-of-period percentage uses the final size even if a folder shrank, and the reference survives a view change', async () => {
+    const user = userEvent.setup()
+    const scans = demo.scanList(1, null, 30)
+    const earliest = scans[scans.length - 1]
+    const diff = demo.diff(1, earliest.id, null, '')
+    const bin = diff.children.find(child => child.name === '#recycle')
+    if (!bin?.before || !bin.after || !diff.after || !diff.before) throw new Error('incomplete comparison')
+    expect(bin.before).toBeGreaterThan(bin.after)
+    media(`?view=changes&from=${earliest.id}`)
+    const folders = await screen.findByRole('region', { name: 'Folders in Media' })
+    const row = within(folders).getByRole('row', { name: /#recycle/ })
+    expect(row).toHaveTextContent(plain(formatPercent(bin.after / diff.after, undefined, 1)))
+    expect(screen.getByText(/Net change:/)).toHaveTextContent(plain(formatDelta(diff.after - diff.before)))
+    await user.click(screen.getByRole('radio', { name: 'Size' }))
+    expect(screen.getByLabelText('Compare with')).toHaveValue(String(earliest.id))
+    expect(await within(folders).findByRole('row', { name: /#recycle/ })).toHaveTextContent(plain(formatDelta(bin.after - bin.before)))
+  })
+
+  test('a failed volume request is not presented as a lack of readings and can be retried', async () => {
+    server.use(http.get('/api/directories/1/capacity', () => HttpResponse.json({ code: 'internal_error' }, { status: 500 }), { once: true }))
+    const user = userEvent.setup()
+    media()
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Unexpected server error')
+    await user.click(within(alert).getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('slider', { name: /Volume used/ })).toBeVisible()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })
 

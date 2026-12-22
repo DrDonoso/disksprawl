@@ -21,10 +21,8 @@ function chartHeight(width: number): number {
 const PAD = { top: 10, right: 12, bottom: 24, left: 64 }
 
 /**
- * A small line chart in SVG: the value over time, with optional horizontal threshold lines. With
- * `onOpen`, the pointer shows the nearest point in time and a click opens it, if it is openable;
- * `current` rings the point shown elsewhere. Keyboard users open the same points from other
- * controls (the latest scans and the treemap's scan selector), so the chart itself stays an image.
+ * Both charts expose each sample by pointer or a keyboard/touch slider. Only scan points with
+ * retained folders can open the explorer.
  */
 export function LineChart({ points, label, format, min, max, thresholds = [], color = 'var(--chart-line)', onOpen, current = null }: {
   points: Point[]
@@ -40,6 +38,7 @@ export function LineChart({ points, label, format, min, max, thresholds = [], co
   const { t } = useI18n()
   const [ref, size] = useElementSize<HTMLDivElement>()
   const [hover, setHover] = useState<number | null>(null)
+  const [cursor, setCursor] = useState<number | null>(null)
   const width = Math.max(size.width, 200)
   const height = chartHeight(width)
   if (points.length === 0) return <div ref={ref} className={styles.chart}><p className="muted">{t('history.empty')}</p></div>
@@ -75,7 +74,8 @@ export function LineChart({ points, label, format, min, max, thresholds = [], co
     return best
   }
 
-  const active = onOpen && hover !== null ? points[hover] : undefined
+  const index = Math.min(cursor ?? points.length - 1, points.length - 1)
+  const active = hover !== null ? points[hover] : cursor === null ? undefined : points[index]
   const shown = current === null ? undefined : points.find(point => point.id === current)
   // The tooltip goes on the side of the guide with more room.
   const tip: CSSProperties | undefined = active && (x(active.time) > width / 2
@@ -84,8 +84,9 @@ export function LineChart({ points, label, format, min, max, thresholds = [], co
   return <div ref={ref} className={styles.chart}>
     <svg width={width} height={height} role="img" aria-label={description}
       className={active?.openable ? styles.openable : undefined}
-      onPointerMove={onOpen ? event => setHover(nearest(event)) : undefined}
-      onPointerLeave={onOpen ? () => setHover(null) : undefined}
+      onPointerMove={event => setHover(nearest(event))}
+      onPointerDown={event => { if (event.pointerType === 'touch') setCursor(nearest(event)) }}
+      onPointerLeave={() => setHover(null)}
       onClick={onOpen ? event => {
         const point = points[nearest(event)]
         if (point.openable) onOpen(point)
@@ -107,7 +108,7 @@ export function LineChart({ points, label, format, min, max, thresholds = [], co
       {shown && <circle cx={x(shown.time)} cy={y(shown.value)} r={7} fill="none" stroke={color} strokeWidth={2} />}
       {active && <>
         <line x1={x(active.time)} x2={x(active.time)} y1={PAD.top} y2={height - PAD.bottom} className={styles.guide} />
-        <circle cx={x(active.time)} cy={y(active.value)} r={5} fill={active.openable ? color : 'var(--surface)'}
+        <circle cx={x(active.time)} cy={y(active.value)} r={5} fill={!onOpen || active.openable ? color : 'var(--surface)'}
           stroke={color} strokeWidth={2} />
       </>}
       <text x={PAD.left} y={height - 6} className={styles.axis}>{formatDate(new Date(start).toISOString())}</text>
@@ -115,7 +116,15 @@ export function LineChart({ points, label, format, min, max, thresholds = [], co
     </svg>
     {active && <div className={styles.tip} style={tip} aria-hidden="true">
       <span>{active.label}</span>
-      <span className="muted">{active.openable ? t('history.pointOpen') : t('history.pointGone')}</span>
+      {onOpen && <span className="muted">{active.openable ? t('history.pointOpen') : t('history.pointGone')}</span>}
     </div>}
+    <input className={styles.scrubber} type="range" min={0} max={points.length - 1} value={index}
+      aria-label={t('history.inspect', { label })} aria-valuetext={points[index].label}
+      onFocus={() => setCursor(index)} onBlur={() => setCursor(null)}
+      onChange={event => setCursor(event.target.valueAsNumber)}
+      onKeyDown={event => {
+        if (event.key === 'Enter' && points[index].openable) onOpen?.(points[index])
+        if (event.key === 'Escape') setCursor(null)
+      }} />
   </div>
 }

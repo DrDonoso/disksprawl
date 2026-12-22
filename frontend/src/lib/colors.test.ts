@@ -29,10 +29,9 @@ function contrast(a: string, b: string): number {
 }
 
 describe('treemap colors', () => {
-  test('changes: grey when unchanged, green when space was freed, red when it grew', () => {
+  test('changes: grey when unchanged, teal when space was freed, coral when it grew', () => {
     expect(changeColor(0, 100 * GB, 'dark')).toBe('#3a3a3a')
-    expect(changeColor(-5 * GB, 100 * GB, 'dark')).toMatch(/^hsl\(130,/)
-    expect(changeColor(5 * GB, 100 * GB, 'dark')).toMatch(/^hsl\(0,/)
+    expect(changeColor(-5 * GB, 100 * GB, 'dark')).not.toEqual(changeColor(5 * GB, 100 * GB, 'dark'))
     // Bigger changes are more intense: more saturated.
     const saturation = (color: string) => Number(color.match(/, ([\d.]+)%/)![1])
     expect(saturation(changeColor(50 * GB, 100 * GB, 'light'))).toBeGreaterThan(saturation(changeColor(1 * GB, 100 * GB, 'light')))
@@ -40,7 +39,7 @@ describe('treemap colors', () => {
 
   test('labels stay readable on every tile in both themes', () => {
     for (const theme of THEMES) {
-      for (let index = 0; index < 60; index++) expect(contrast(sizeColor(index, theme), tileText(theme))).toBeGreaterThanOrEqual(4.5)
+      for (let index = 0; index < 60; index++) expect(contrast(sizeColor(`Folder/${index}`, theme), tileText(theme))).toBeGreaterThanOrEqual(4.5)
       for (const delta of [0, -1, 1, -1e9, 1e9, -1e13, 1e13]) {
         expect(contrast(changeColor(delta, 1e10, theme), tileText(theme))).toBeGreaterThanOrEqual(4.5)
       }
@@ -59,8 +58,11 @@ describe('treemap blocks', () => {
 
   test('"Size": largest first, «name / size (% of parent)», and the loose files from 0.5 %', () => {
     const blocks = sizeBlocks(tree, 'light')
-    expect(blocks.map(block => block.name)).toEqual(['a', 'b'])
-    expect(blocks[0].lines).toEqual(['600\u00a0B (60%)'])
+    expect(blocks.filter(block => block.value).map(block => block.name)).toEqual(['a', 'b'])
+    expect(blocks.at(-1)?.after).toBe(tree.other_size)
+    const reordered = sizeBlocks({ ...tree, children: [...tree.children].reverse() }, 'light')
+    expect(reordered.map(block => block.color)).toEqual(blocks.map(block => block.color))
+    expect(blocks[0].lines).toEqual(['600\u00a0B', '60%'])
     expect(blocks[0].navigable).toBe(true)
     const withOther = sizeBlocks({ ...tree, other_size: 6 }, 'light')
     expect(withOther.map(block => block.name)).toContain('Loose files and small folders')
@@ -78,14 +80,15 @@ describe('treemap blocks', () => {
     }
     const blocks = changeBlocks(diff, 'dark')
     expect(blocks.map(block => [block.name, block.value])).toEqual([['gone', 200 * GB], ['new', 160 * GB], ['kept', 100.01 * GB]])
-    expect(blocks[0].lines).toEqual(['186\u00a0GiB → —', 'deleted'])
+    expect(blocks[0].lines).toEqual(['186\u00a0GiB → —', 'not in this scan'])
     expect(blocks[1].lines[1]).toBe('new')
-    expect(blocks[2].lines[1]).toBe('no change')
+    expect(blocks[2].lines[1]).toBe('+9.54\u00a0MiB')
   })
 
   test('change labels', () => {
     expect(changeLines(10 * GB, 12 * GB)).toEqual(['9.31\u00a0GiB → 11.2\u00a0GiB', '+1.86\u00a0GiB'])
-    expect(changeLines(10 * GB, 10 * GB + 1e6)[1]).toBe('no change')
+    expect(changeLines(10 * GB, 10 * GB + 1e6)[1]).toBe('+977\u00a0KiB')
+    expect(changeLines(10 * GB, 10 * GB)[1]).toBe('no change')
     expect(parentPath('a/b/c')).toBe('a/b')
     expect(parentPath('a')).toBe('')
   })

@@ -23,9 +23,12 @@ describe('what\'s new', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
-  test('shows the unread notes once and marks them as read when closed', async () => {
+  test('indicates unread notes without a popup and marks them as read after opening', async () => {
     demoStore().markWhatsNewSeen({ ids: [EARLIER] })
     renderWithProviders(<WhatsNew />)
+    const news = await screen.findByTitle(/unread update/)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await userEvent.click(news)
     const dialog = await screen.findByRole('dialog', { name: "What's new" })
     expect(dialog).toHaveTextContent(NOTES[0].en.title)
     await userEvent.click(screen.getByRole('button', { name: 'Got it!' }))
@@ -33,7 +36,7 @@ describe('what\'s new', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
-  test('shows nothing when everything is read, and the bell lists every note by month', async () => {
+  test('shows nothing when everything is read, and the button lists every note by month', async () => {
     demoStore().markWhatsNewSeen({ ids })
     renderWithProviders(<WhatsNew />)
     await waitFor(() => expect(screen.getByRole('button', { name: "What's new" })).toBeEnabled())
@@ -51,6 +54,7 @@ describe('what\'s new', () => {
     demoStore().markWhatsNewSeen({ ids: [EARLIER] })
     server.use(http.post('/api/whats-new/seen', () => HttpResponse.json({ code: 'internal_error' }, { status: 500 })))
     renderWithProviders(<WhatsNew />)
+    await userEvent.click(await screen.findByTitle(/unread update/))
     await screen.findByRole('dialog')
     await userEvent.click(screen.getByRole('button', { name: 'Got it!' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())

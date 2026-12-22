@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/overview.png" alt="DiskSprawl directory page: the directories menu with volume bars, the Media directory with its volume, size, last and next scan, and a treemap of its folders" width="900">
+  <img src="docs/screenshots/overview.png" alt="DiskSprawl: the Media directory, its size and change, shared volume, next scan, folder map and searchable table" width="900">
 </p>
 
 <p align="center">
@@ -74,7 +74,7 @@ and exactly which folders grew or shrank between two scans. It only ever reads y
   scan missed by less than an hour, during a restart for example, still runs.
 - **Live progress** of the running scan: folders, files and bytes read, the folder being read, and
   an estimated percentage and time left that compare the folders and files read with the previous
-  scan. Scans can be cancelled.
+  scan. Scans can be cancelled. On completion, a summary links to what changed.
 - Apparent size or space on disk, hard links counted once, symbolic links not followed, an option
   to stay on one file system (`du -x`) and exclusion patterns. Snapshot folders (`.snapshot`,
   `#snapshot`, `.zfs`) are excluded by default so nothing is counted twice; recycle bins count.
@@ -83,15 +83,19 @@ and exactly which folders grew or shrank between two scans. It only ever reads y
 
 - **"Updated 3 hours ago"** on every directory, and a clear notice when the last scan failed, with
   the data of the last successful one still shown.
-- A navigable **treemap** with breadcrumbs and a table of each level. Its **Changes** view
-  compares two scans: tiles are as big as the folder was at its largest, red when it grew, green
-  when it freed space and grey when nothing changed, with the biggest changes listed. Earlier scans
-  open in it too, to see the folders as they were then.
+- A navigable **treemap** with stable folder colors, breadcrumbs and a searchable, sortable table
+  of each level. Choose a scan to see the folders as they were then. On a phone, switch between
+  the map and the list without losing your place.
+- **Changes** compares two dated scans. The bars rank folders by the size of the change, with
+  decreases in teal and increases in coral. The optional map uses the larger of each folder's two
+  sizes, while percentages in the table always use the final scan. A missing folder is not proof
+  of deletion; read errors or different scan options can affect the comparison.
 - **Volume capacity** of every folder (like `df`), measured every 15 minutes without walking any
   folder, with warning and critical thresholds. Directories on the same volume are recognized.
 - **History** charts of each directory's size and of its volume's use over 30, 90 or 365 days,
   and the latest scans with their engine, duration and errors. A point of the size chart or the
-  date of a scan opens that scan in the treemap.
+  date of a scan opens that scan in the treemap. Inspect either chart with the pointer or
+  slider, and filter the list to scans with issues.
 - **A log file of every scan**: its options, its progress every 10 seconds with the folder it was
   reading, every folder it could not read, how it ended and where its time went (with the Native
   engine, the folders that took longest), downloaded from the latest scans and kept 30 days (or as
@@ -118,8 +122,8 @@ and exactly which folders grew or shrank between two scans. It only ever reads y
 
 | Changes between scans | History |
 | :--: | :--: |
-| <img src="docs/screenshots/changes.png" alt="Changes view of the Media treemap compared with a scan from a month earlier: series and movies grew in red, the recycle bin and downloads freed space in green"> | <img src="docs/screenshots/history.png" alt="History of the Backups directory: charts of its size and of its volume's use over 90 days, and the list of the latest weekly scans"> |
-| What grew (red) and what freed space (green) since any earlier scan. | Size and volume use over time, and every scan with its result. |
+| <img src="docs/screenshots/changes.png" alt="Changes in Media over a month: diverging bars, net change, final percentages and the biggest changes by path"> | <img src="docs/screenshots/history.png" alt="History of the Backups directory: size, volume thresholds and weekly scans with expandable results"> |
+| What grew (coral) and what shrank (teal) since an earlier scan. | Size and volume use over time, and every scan with its result. |
 
 | Scan settings, with their explanations | Adding a directory |
 | :--: | :--: |
@@ -129,7 +133,7 @@ and exactly which folders grew or shrank between two scans. It only ever reads y
 | A scan in progress | The directories menu |
 | :--: | :--: |
 | <img src="docs/screenshots/scanning.png" alt="Photos directory while it is scanned: progress bar at 54 percent, time left, folders, files and bytes read and the folder being read"> | <img src="docs/screenshots/sidebar.png" alt="Close-up of the directories menu: volume bars, last update, a scan in progress and a warning for a failed scan"> |
-| Live counters and an estimate based on the previous scan. | Volume use, last update, progress and problems at a glance; the menu can be hidden. |
+| Live counters and an estimate based on the previous scan. | Scan issues and volume use at a glance. Directories sharing a volume have a single capacity bar. |
 
 <p align="center">
   <img src="docs/screenshots/mobile.png" alt="DiskSprawl on a phone" width="320"><br>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useBrowse } from '../api/hooks'
 import { errorMessage } from '../api/client'
 import { useI18n } from '../i18n'
@@ -11,21 +11,22 @@ export function FolderPicker({ start, onPick, onCancel }: { start: string | null
   const { t } = useI18n()
   const [path, setPath] = useState<string | null>(start)
   const browse = useBrowse(path)
-  const data = browse.data
-  const failed = Boolean(browse.error)
-  // A typed path that cannot be browsed: start from the root instead.
-  useEffect(() => {
-    if (failed && path !== null) setPath(null)
-  }, [failed, path])
+  const data = browse.isPlaceholderData || browse.error ? undefined : browse.data
   return <div className={styles.picker} role="group" aria-label={t('picker.label')}>
     <div className={styles.pickerHead}>
       <button type="button" className="icon-button" disabled={!data?.parent} aria-label={t('picker.up')}
         onClick={() => setPath(data?.parent ?? null)}>
         <Icon name="up" size={18} />
       </button>
-      <code className={styles.pickerPath}>{data?.path ?? '…'}</code>
+      <code className={styles.pickerPath}>{data?.path ?? path ?? '…'}</code>
     </div>
-    {browse.error && path === null && <Notice error>{errorMessage(browse.error)}</Notice>}
+    {browse.error && <Notice error>
+      {errorMessage(browse.error)}{' '}
+      <button type="button" className="button secondary small" onClick={() => path === null ? void browse.refetch() : setPath(null)}>
+        {t(path === null ? 'common.retry' : 'picker.root')}
+      </button>
+    </Notice>}
+    {(browse.isPending || browse.isPlaceholderData) && <span role="status">{t('shell.loading')}</span>}
     {data && data.entries.length === 0 && <p className="muted small">{t('picker.empty')}</p>}
     {data && data.entries.length > 0 && <ul className={styles.entries}>
       {data.entries.map(entry => <li key={entry.path}>
@@ -36,7 +37,7 @@ export function FolderPicker({ start, onPick, onCancel }: { start: string | null
     </ul>}
     <div className={styles.pickerActions}>
       <button type="button" className="button small" disabled={!data} onClick={() => data && onPick(data.path)}>
-        {t('picker.choose')}
+        {t('picker.choose', { path: data?.path ?? '…' })}
       </button>
       <button type="button" className="button secondary small" onClick={onCancel}>{t('common.cancel')}</button>
     </div>

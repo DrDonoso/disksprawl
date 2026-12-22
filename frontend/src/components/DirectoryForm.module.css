@@ -1,7 +1,39 @@
 .form {
   display: grid;
   gap: 16px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
 }
+
+.formHead { overflow-wrap: anywhere; }
+.section[hidden] { display: none; }
+.disclosure {
+  padding: 12px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  color: var(--primary);
+  background: var(--surface-2);
+  border-radius: var(--radius-small);
+  border: 0;
+  text-align: start;
+  cursor: pointer;
+}
+.disclosure span { font-size: 0.9rem; color: var(--text-muted); }
+.disclosure svg { margin-left: auto; flex: none; }
+.footer {
+  display: grid;
+  gap: 8px;
+  position: sticky;
+  bottom: 0;
+  border-top: 1px solid var(--border);
+  padding: 12px 0;
+  background: var(--surface);
+  z-index: 1;
+}
+.form :focus-visible { scroll-margin-bottom: 130px; }
 
 .formHead {
   display: flex;
@@ -59,7 +91,7 @@
   height: 22px;
   border-radius: 999px;
   background: var(--track);
-  border: 1px solid var(--border);
+  border: 1px solid var(--control);
   flex: none;
 }
 
@@ -158,6 +190,8 @@
 .chip {
   display: inline-flex;
   align-items: center;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   gap: 4px;
   padding: 2px 4px 2px 8px;
   border-radius: 999px;
@@ -187,7 +221,8 @@
 }
 
 .delete {
-  margin-left: auto;
+  justify-self: start;
+  white-space: normal;
 }
 
 .confirm {
@@ -250,4 +285,12 @@
 .pickerActions {
   display: flex;
   gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pickerActions button { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 760px), (pointer: coarse) {
+  .chipRemove, .entry, .radio, .switch { min-height: 40px; }
+  .chipRemove { min-width: 40px; justify-content: center; align-items: center; }
+  .footer .actions button { white-space: normal; padding-inline: 10px; }
 }

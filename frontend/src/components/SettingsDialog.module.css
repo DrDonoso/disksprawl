@@ -12,16 +12,23 @@
 
 .modal {
   width: min(760px, 100%);
+  min-width: 0;
+  max-height: 92dvh;
+  overflow-y: auto;
+  border-radius: var(--radius);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3);
 }
+
+.confirm { width: min(420px, 100%); }
 
 .dialog {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   padding: 16px 18px 20px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3);
   outline: none;
 }
 
@@ -66,6 +73,8 @@
   outline: none;
 }
 
+.panel[data-inert] { display: none; }
+
 .list {
   display: grid;
   gap: 12px;
@@ -108,5 +117,14 @@
 .rowActions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 4px;
+}
+
+@media (max-width: 760px) {
+  .overlay { padding: 8px; }
+  .modal { max-height: calc(100dvh - 16px); }
+  .dialog { padding: 10px; gap: 6px; }
+  .tab { flex: 1; padding: 10px 4px; text-align: center; font-size: 0.87rem; }
+  .rows { grid-template-columns: minmax(0, 1fr); }
 }

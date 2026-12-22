@@ -1,47 +1,54 @@
-import type { DiffOut, TreeOut } from '../api/schema.gen'
+import type { DiffOut, ScanOut, TreeOut } from '../api/schema.gen'
 import { t } from '../i18n'
-import { OTHER_SHARE, UNCHANGED_BYTES, changeColor, sizeColor, type Theme } from './colors'
+import { OTHER_SHARE, changeColor, sizeColor, type Theme } from './colors'
 import { formatBytes, formatDelta, formatPercent } from './format'
 
-/** One tile of the treemap, before layout. */
+/** One row and its matching tile. `value` is the area, not the final size. */
 export interface Block {
   key: string
   name: string
   path: string | null
   value: number
+  before?: number | null
+  after: number | null
   color: string
   lines: string[]
   title: string
   navigable: boolean
 }
 
-const OTHER = '\0other'
+export const OTHER = '\0other'
 
-/** "Size" view: each folder by its size, colored by position; label «name / size (% of parent)». */
-export function sizeBlocks(tree: TreeOut, theme: Theme): Block[] {
+/** "Size" view: each folder by its size, colored by path; label «name / size (% of parent)». */
+export function sizeBlocks(tree: TreeOut, theme: Theme, diff?: DiffOut): Block[] {
   const parent = tree.size || 1
-  const blocks: Block[] = tree.children.map((child, index) => {
+  const previous = new Map(diff?.children.map(child => [child.path, child.before]))
+  const blocks: Block[] = tree.children.map(child => {
     const share = formatPercent(child.size / parent, undefined, 1)
     return {
       key: child.path,
       name: child.name,
       path: child.path,
       value: child.size,
-      color: sizeColor(index, theme),
-      lines: [`${formatBytes(child.size)} (${share})`],
+      before: previous.get(child.path),
+      after: child.size,
+      color: sizeColor(child.path, theme),
+      lines: [formatBytes(child.size), share],
       title: `${child.name} — ${formatBytes(child.size)} (${share})`,
       navigable: child.has_children,
     }
   })
-  if (tree.other_size > OTHER_SHARE * parent) {
+  if (tree.other_size > 0) {
     const share = formatPercent(tree.other_size / parent, undefined, 1)
     blocks.push({
       key: OTHER,
       name: t('treemap.otherFiles'),
       path: null,
-      value: tree.other_size,
+      value: tree.other_size > OTHER_SHARE * parent ? tree.other_size : 0,
+      before: diff?.other_before,
+      after: tree.other_size,
       color: theme === 'dark' ? '#2b2f36' : '#d5d9de',
-      lines: [`${formatBytes(tree.other_size)} (${share})`],
+      lines: [formatBytes(tree.other_size), share],
       title: `${t('treemap.otherFiles')} — ${formatBytes(tree.other_size)} (${share})`,
       navigable: false,
     })
@@ -49,17 +56,23 @@ export function sizeBlocks(tree: TreeOut, theme: Theme): Block[] {
   return blocks.sort((a, b) => b.value - a.value)
 }
 
-/** «before → after» and «±delta» («no change» under 50 MB) of a folder in the "Changes" view. */
+export function comparable(before: ScanOut, after: ScanOut): boolean {
+  const a = before.options
+  const b = after.options
+  return !before.error_count && !after.error_count && a.measure === b.measure && a.one_filesystem === b.one_filesystem
+    && a.excludes.length === b.excludes.length && a.excludes.every(pattern => b.excludes.includes(pattern))
+}
+
+/** Missing detail is not proof a folder was deleted. */
 export function changeLines(before: number | null, after: number | null): [string, string] {
   const delta = (after ?? 0) - (before ?? 0)
   const sizes = `${before === null ? t('treemap.absent') : formatBytes(before)} → ${after === null ? t('treemap.absent') : formatBytes(after)}`
   if (before === null) return [sizes, t('treemap.new')]
-  if (after === null) return [sizes, t('treemap.deleted')]
-  return [sizes, Math.abs(delta) < UNCHANGED_BYTES ? t('treemap.unchanged') : formatDelta(delta)]
+  if (after === null) return [sizes, t('treemap.notListed')]
+  return [sizes, delta === 0 ? t('treemap.unchanged') : formatDelta(delta)]
 }
 
-/** "Changes" view: each folder of either scan sized by max(before, after), green when it shrank,
- * red when it grew; folders that disappeared stay visible. */
+/** Use the maximum for the map area only, so folders absent at the end remain visible. */
 export function changeBlocks(diff: DiffOut, theme: Theme): Block[] {
   const parent = Math.max(diff.before ?? 0, diff.after ?? 0) || 1
   const blocks: Block[] = diff.children.map(child => {
@@ -69,6 +82,8 @@ export function changeBlocks(diff: DiffOut, theme: Theme): Block[] {
       name: child.name,
       path: child.path,
       value: Math.max(child.before ?? 0, child.after ?? 0),
+      before: child.before,
+      after: child.after,
       color: changeColor((child.after ?? 0) - (child.before ?? 0), child.before ?? 0, theme),
       lines,
       title: `${child.name} — ${lines.join(' · ')}`,
@@ -76,13 +91,15 @@ export function changeBlocks(diff: DiffOut, theme: Theme): Block[] {
     }
   })
   const other = Math.max(diff.other_before, diff.other_after)
-  if (other > OTHER_SHARE * parent) {
+  if (other > 0) {
     const lines = changeLines(diff.other_before, diff.other_after)
     blocks.push({
       key: OTHER,
       name: t('treemap.otherFiles'),
       path: null,
-      value: other,
+      value: other > OTHER_SHARE * parent ? other : 0,
+      before: diff.other_before,
+      after: diff.other_after,
       color: changeColor(diff.other_after - diff.other_before, diff.other_before, theme),
       lines,
       title: `${t('treemap.otherFiles')} — ${lines.join(' · ')}`,

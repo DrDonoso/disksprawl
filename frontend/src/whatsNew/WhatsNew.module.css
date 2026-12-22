@@ -1,3 +1,15 @@
+.trigger { position: relative; }
+.dot {
+  position: absolute;
+  top: 5px;
+  right: 4px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--primary);
+}
+
 .overlay {
   position: fixed;
   inset: 0;

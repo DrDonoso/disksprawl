@@ -1,11 +1,11 @@
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Label, Radio, RadioGroup, Switch } from 'react-aria-components'
 import { ApiError, errorMessage, fieldMessage } from '../api/client'
 import { useCronPreview, useDeleteDirectory, useDirectories, useEngines, useSaveDirectory, useSettings } from '../api/hooks'
 import type { DirectoryIn, DirectoryOut, EngineOut } from '../api/schema.gen'
 import { useI18n } from '../i18n'
 import { formatDateTime } from '../lib/format'
-import { PRESETS, looksLikeCron, presetOf, type Preset } from '../lib/schedule'
+import { PRESETS, looksLikeCron, presetOf, scheduleText, type Preset } from '../lib/schedule'
 import { FolderPicker } from './FolderPicker'
 import { Icon } from './Icon'
 import { InfoTip } from './InfoTip'
@@ -78,7 +78,12 @@ function FieldError({ code }: { code?: string }) {
 }
 
 /** Adds or edits a directory: its folder, schedule and scan options. Deleting it keeps the files. */
-export function DirectoryForm({ id, onDone, onDeleted }: { id: number | null; onDone: (saved: number | null) => void; onDeleted: () => void }) {
+export function DirectoryForm({ id, onDone, onDeleted, onDirty }: {
+  id: number | null
+  onDone: (saved: number | null, scan?: boolean) => void
+  onDeleted: () => void
+  onDirty?: (dirty: boolean) => void
+}) {
   const { t, rich } = useI18n()
   const directories = useDirectories()
   const engines = useEngines()
@@ -87,14 +92,22 @@ export function DirectoryForm({ id, onDone, onDeleted }: { id: number | null; on
   const remove = useDeleteDirectory()
   const existing = id === null ? undefined : directories.data?.items.find(item => item.directory.id === id)?.directory
   const [state, setState] = useState<FormState | null>(id === null ? NEW_DIRECTORY : null)
+  const original = useRef(state)
   const [picking, setPicking] = useState(id === null)
   const [confirming, setConfirming] = useState(false)
   const [pattern, setPattern] = useState('')
+  const [advanced, setAdvanced] = useState(false)
   const formId = useId()
 
   useEffect(() => {
-    if (state === null && existing) setState(fromDirectory(existing))
+    if (state === null && existing) {
+      original.current = fromDirectory(existing)
+      setState(original.current)
+    }
   }, [existing, state])
+
+  const dirty = Boolean(pattern.trim()) || JSON.stringify(state) !== JSON.stringify(original.current)
+  useEffect(() => { onDirty?.(dirty) }, [dirty, onDirty])
 
   const cron = state ? cronOf(state) : null
   const preview = useCronPreview(state && cron && looksLikeCron(cron) ? cron : null)
@@ -107,7 +120,12 @@ export function DirectoryForm({ id, onDone, onDeleted }: { id: number | null; on
   const limit = maxThreads(form.engine, engineList)
   const fields = save.error instanceof ApiError ? save.error.fields : {}
 
-  function submit() {
+  const incompletePattern = Boolean(pattern.trim())
+  const invalidCron = form.preset === 'custom' && (!cron || !looksLikeCron(cron))
+  const disabled = save.isPending || remove.isPending || !form.name.trim() || !form.path.trim() || incompletePattern || invalidCron
+
+  function submit(scan: boolean) {
+    if (disabled) return
     const threads = Math.min(Math.max(1, Math.round(form.threads) || 1), limit)
     save.mutate({
       id,
@@ -115,7 +133,16 @@ export function DirectoryForm({ id, onDone, onDeleted }: { id: number | null; on
         name: form.name, path: form.path, enabled: form.enabled, cron, engine: form.engine, threads, pace: form.pace,
         low_priority: form.low_priority, measure: form.measure, one_filesystem: form.one_filesystem, excludes: form.excludes,
       },
-    }, { onSuccess: result => onDone(result.directory.id) })
+    }, {
+      onSuccess: result => {
+        original.current = form
+        onDirty?.(false)
+        onDone(result.directory.id, scan)
+      },
+      onError: error => {
+        if (error instanceof ApiError && ['engine', 'threads', 'excludes'].some(key => error.fields[key])) setAdvanced(true)
+      },
+    })
   }
 
   function addPattern() {
@@ -124,7 +151,10 @@ export function DirectoryForm({ id, onDone, onDeleted }: { id: number | null; on
     setPattern('')
   }
 
-  return <form className={styles.form} aria-labelledby={`${formId}-title`} onSubmit={event => { event.preventDefault(); submit() }}>
+  return <form className={styles.form} aria-labelledby={`${formId}-title`} onSubmit={event => {
+    event.preventDefault()
+    submit(event.nativeEvent instanceof SubmitEvent && event.nativeEvent.submitter?.getAttribute('value') === 'scan')
+  }}>
     <div className={styles.formHead}>
       <button type="button" className="button quiet small" onClick={() => onDone(null)}>
         <Icon name="back" size={16} />{t('common.back')}
@@ -175,23 +205,34 @@ export function DirectoryForm({ id, onDone, onDeleted }: { id: number | null; on
       {form.preset === 'custom' && <div className="field">
         <label htmlFor={`${formId}-cron`}>{t('form.cron')}</label>
         <input id={`${formId}-cron`} type="text" className="mono" value={form.custom} placeholder="0 3 * * *"
-          aria-invalid={Boolean(fields.cron) || Boolean(preview.error)} aria-describedby={`${formId}-cron-hint`}
+          aria-invalid={Boolean(fields.cron) || Boolean(preview.error) || invalidCron} aria-describedby={`${formId}-cron-hint`}
           onChange={event => update({ custom: event.target.value })} />
         <span id={`${formId}-cron-hint`} className="field-hint">{t('form.cronHint')}</span>
         <FieldError code={fields.cron} />
       </div>}
-      {cron && <div className={styles.preview} aria-live="polite">
-        {preview.error || (form.preset === 'custom' && !looksLikeCron(cron))
-          ? <span className="field-error">{t('errors.codes.invalid_cron')}</span>
-          : preview.data && <>
+      {!form.enabled && <p className="muted small" role="status">{t('form.pausedHint')}</p>}
+      {(cron || invalidCron) && <div className={styles.preview} aria-live="polite">
+        {preview.error || invalidCron
+          ? <span className="field-error">{preview.error ? errorMessage(preview.error) : t('errors.codes.invalid_cron')}</span>
+          : form.enabled && preview.data && <>
+            {form.preset === 'custom' && <p>{scheduleText(cron)}</p>}
             <span className="muted small">{t('form.nextRuns', { timezone: preview.data.timezone })}</span>
             <ul>{preview.data.next_runs.map(run => <li key={run}>{formatDateTime(run, undefined, preview.data?.timezone)}</li>)}</ul>
           </>}
       </div>}
-      {cron === null && <p className="muted small">{t('form.manualHint')}</p>}
+      {form.enabled && cron === null && <p className="muted small">{t('form.manualHint')}</p>}
     </fieldset>
 
-    <fieldset className={styles.section}>
+    <button type="button" className={styles.disclosure} aria-expanded={advanced} aria-controls={`${formId}-advanced`}
+      onClick={() => setAdvanced(!advanced)}>
+      <strong>{t('form.advanced')}</strong>
+      <span>{t('progress.settings', {
+        engine: t(`engines.${form.engine}.name`), pace: t(`form.paces.${form.pace}.name`),
+        threads: t('progress.threads', { count: form.threads }),
+      })}</span>
+      <Icon name={advanced ? 'up' : 'down'} size={16} />
+    </button>
+    <fieldset id={`${formId}-advanced`} hidden={!advanced} className={styles.section}>
       <legend>{t('form.sections.method')}</legend>
       <RadioGroup value={form.engine} onChange={value => {
         const engine = value as Engine
@@ -284,25 +325,31 @@ export function DirectoryForm({ id, onDone, onDeleted }: { id: number | null; on
       </div>
     </fieldset>
 
-    {save.error && <Notice error>{errorMessage(save.error)}</Notice>}
-    {remove.error && <Notice error>{errorMessage(remove.error)}</Notice>}
-    <div className={styles.actions}>
-      <button type="submit" className="button" disabled={save.isPending || !form.name.trim() || !form.path.trim()}>
-        {save.isPending ? t('common.saving') : id === null ? t('form.addSubmit') : t('common.save')}
-      </button>
-      <button type="button" className="button secondary" onClick={() => onDone(null)}>{t('common.cancel')}</button>
-      {id !== null && !confirming && <button type="button" className={`button danger ${styles.delete}`} onClick={() => setConfirming(true)}>
-        <Icon name="trash" size={16} />{t('common.delete')}
-      </button>}
-    </div>
+    {settings.data && <p className="muted small">{t('form.serverTime', { timezone: settings.data.timezone })}</p>}
+    {id !== null && !confirming && <button type="button" className={`button danger ${styles.delete}`} onClick={() => setConfirming(true)}>
+      <Icon name="trash" size={16} />{t('form.removeDirectory')}
+    </button>}
     {id !== null && confirming && <div className={`notice ${styles.confirm}`} role="alertdialog" aria-labelledby={`${formId}-confirm`}>
       <p id={`${formId}-confirm`}>{t('form.deleteConfirm', { name: existing?.name ?? '' })}</p>
       <div className={styles.actions}>
         <button type="button" className="button danger" disabled={remove.isPending}
-          onClick={() => remove.mutate(id, { onSuccess: onDeleted })}>{t('form.deleteSubmit')}</button>
+          onClick={() => remove.mutate(id, { onSuccess: () => { onDirty?.(false); onDeleted() } })}>{t('form.deleteSubmit')}</button>
         <button type="button" className="button secondary" onClick={() => setConfirming(false)}>{t('common.cancel')}</button>
       </div>
     </div>}
-    {settings.data && <p className="muted small">{t('form.serverTime', { timezone: settings.data.timezone })}</p>}
+    <div className={styles.footer}>
+      {save.error && <Notice error>{errorMessage(save.error)}</Notice>}
+      {remove.error && <Notice error>{errorMessage(remove.error)}</Notice>}
+      {incompletePattern && <p className="field-hint" role="status">{t('form.pendingPattern')}</p>}
+      <div className={styles.actions}>
+        <button type="submit" className="button" disabled={disabled}>
+          {save.isPending ? t('common.saving') : id === null ? t('form.addSubmit') : t('common.save')}
+        </button>
+        {id === null && <button type="submit" value="scan" className="button secondary" disabled={disabled}>
+          {t('form.addAndScan')}
+        </button>}
+        <button type="button" className="button quiet" onClick={() => onDone(null)}>{t('common.cancel')}</button>
+      </div>
+    </div>
   </form>
 }

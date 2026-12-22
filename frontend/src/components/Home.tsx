@@ -22,7 +22,7 @@ export function Home() {
     <p>{t('home.intro')}</p>
     <ol className={styles.steps}>
       <li>{t('home.steps.mount')}</li>
-      <li>{t('home.steps.add')}</li>
+      <li aria-current="step"><strong>{t('home.next')}</strong> {t('home.steps.add')}</li>
       <li>{t('home.steps.scan')}</li>
     </ol>
     <button type="button" className="button" onClick={() => openSettings('new')}>

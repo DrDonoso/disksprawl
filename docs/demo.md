@@ -16,12 +16,13 @@ starts over on every reload.
 
 ## Using the demo
 
-A welcome dialog explains the demo once per page load, and a bar at the bottom reminds that the
-data is synthetic, with a link to the source code. There is no password. Everything else works as
-in a real installation:
+The welcome dialog offers shortcuts to changes in Media and issues in Backups. Dismiss it once
+per tab, or reopen it from **Demo guide** in the bottom bar. The reminder that the data is
+synthetic and the link to the source code stay visible. Reloading still resets the data. There
+is no password. Everything else works as in a real installation:
 
-- browse the four directories, their treemaps (also of earlier scans, opened from the history),
-  changes between any two kept scans and history;
+- browse the four directories and their shared volumes, treemaps (including earlier scans),
+  ranked changes between two kept scans, searchable folder lists and interactive history;
 - download the log of each scan, written as a real server writes it;
 - add, edit, reorder and delete directories, choosing folders in a fictional `/data`;
 - change the schedules (the next runs are computed in the browser), engines, threads, pace and
@@ -88,7 +89,7 @@ npm run screenshots
 [`scripts/capture-screenshots.mjs`](../frontend/scripts/capture-screenshots.mjs) serves
 `dist-demo/` on port 4183, unless something already answers on `SCREENSHOT_BASE_URL`, and writes
 `docs/screenshots/*.png` with Playwright's Chromium: in English, with the light theme, at 1440×900
-and on a 390×844 phone, with the demo banner hidden. The clock is fixed at 17:30 UTC of the day of
+(1440×1200 for history) and on a 390×844 phone, without the demo banner. The clock is fixed at 17:30 UTC of the day of
 the capture. The script fails if a page logs an error; `SCREENSHOT_ONLY=overview,mobile` captures
 only some images. Optimize them losslessly before committing them, for example with
 `docker run --rm -v "$PWD/../docs/screenshots:/work" ghcr.io/shssoichiro/oxipng -o 4 --strip safe --recursive /work`.

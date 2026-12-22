@@ -1,17 +1,19 @@
-import { useCallback, useEffect, useRef } from 'react'
-import { useParams, useSearchParams } from 'react-router'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useNavigationType, useParams, useSearchParams } from 'react-router'
 import { ApiError, errorMessage } from '../api/client'
-import { useDownloadLog, useOverview, useRefreshDirectory, useScanNow, useSettings } from '../api/hooks'
+import { useDownloadLog, useOverview, useRefreshDirectory, useScanNow, useScans, useSettings } from '../api/hooks'
 import type { DirectorySummaryOut, ScanOut } from '../api/schema.gen'
 import { useI18n } from '../i18n'
 import { failureReason } from '../lib/messages'
-import { formatDateTime, formatDuration, formatRelative, formatShortDateTime } from '../lib/format'
+import { formatDateTime, formatDelta, formatDuration, formatRelative, formatShortDateTime } from '../lib/format'
+import { comparable } from '../lib/blocks'
 import { useNow } from '../lib/hooks'
 import { Cards } from './Cards'
 import { Explorer, scanParam } from './Explorer'
 import { History } from './History'
 import { Icon } from './Icon'
 import { ScanProgress } from './ScanProgress'
+import { useSettingsTarget } from './Shell'
 import { Notice } from './ui'
 import styles from './DirectoryPage.module.css'
 
@@ -69,29 +71,47 @@ export function Freshness({ summary, now }: { summary: DirectorySummaryOut; now:
 }
 
 export function DirectoryPage() {
+  const { id } = useParams()
+  return <Directory key={id} id={Number(id)} />
+}
+
+function Directory({ id }: { id: number }) {
   const { t } = useI18n()
-  const params = useParams()
-  const id = Number(params.id)
   const overview = useOverview(id)
+  const scans = useScans(id, 3650)
   const settings = useSettings()
   const scanNow = useScanNow()
+  const download = useDownloadLog()
+  const [, openSettings] = useSettingsTarget()
   const refresh = useRefreshDirectory()
   const now = useNow()
-  const active = Boolean(overview.data?.progress)
-  const wasActive = useRef(active)
+  const active = overview.data?.progress?.scan_id
+  const [running, setRunning] = useState<number>()
+  const [finished, setFinished] = useState<number>()
   const [search, setSearch] = useSearchParams()
   const contents = useRef<HTMLElement>(null)
+  const title = useRef<HTMLHeadingElement>(null)
+  const focusOnEntry = useRef(useNavigationType() !== 'POP')
+  const loaded = Boolean(overview.data)
+
+  useEffect(() => {
+    if (loaded && focusOnEntry.current) title.current?.focus({ preventScroll: true })
+  }, [loaded])
 
   // A scan chosen in the history (null: the latest) goes to the treemap, and so do the page and
   // the keyboard: the treemap is above the history.
-  const openScan = useCallback((scan: number | null) => {
+  const openScan = useCallback((scan: number | null, compare = false) => {
     setSearch(previous => {
       const next = new URLSearchParams(previous)
       if (scan === null) next.delete('scan')
       else next.set('scan', String(scan))
       next.delete('from')
+      if (compare) {
+        next.set('view', 'changes')
+        next.delete('path')
+      }
       return next
-    })
+    }, { preventScrollReset: true })
     const section = contents.current
     if (!section) return
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -101,9 +121,13 @@ export function DirectoryPage() {
 
   // When a scan ends, everything on screen reloads with the new data.
   useEffect(() => {
-    if (wasActive.current && !active) void refresh(id)
-    wasActive.current = active
-  }, [active, id, refresh])
+    if (active) setRunning(active)
+    else if (running && loaded) {
+      setRunning(undefined)
+      setFinished(running)
+      void refresh(id)
+    }
+  }, [active, id, refresh, running, loaded])
 
   useEffect(() => {
     if (overview.data) document.title = `${overview.data.directory.name} · DiskSprawl`
@@ -116,30 +140,65 @@ export function DirectoryPage() {
     return <Notice error>{missing ? t('directory.notFound') : errorMessage(overview.error)}</Notice>
   }
   const summary = overview.data
-  const { directory, progress, last_scan: last } = summary
+  const { directory, progress, last_scan: last, last_attempt: attempt } = summary
   const busy = Boolean(progress) || scanNow.isPending
   const scanLabel = progress?.status === 'queued' ? t('directory.queued') : progress ? t('directory.scanning') : t('directory.scanNow')
+  const completed = scans.data?.items.filter(item => item.status === 'completed') ?? []
+  const previous = completed[0]?.id === last?.id ? completed[1] : undefined
+  const chosen = scanParam(search, 'scan')
+  const historical = chosen !== null && chosen !== last?.id
+  const justFinished = last && !busy && !attempt && (finished === last.id || scanNow.data?.scan_id === last.id)
   return <div className={styles.page}>
     <header className={styles.header}>
       <div className={styles.titles}>
-        <h1>{directory.name}</h1>
+        <div className={styles.name}>
+          <h1 ref={title} tabIndex={-1}>{directory.name}</h1>
+          <button type="button" className="icon-button" aria-label={t('settings.editName', { name: directory.name })}
+            title={t('common.edit')} onClick={() => openSettings(id)}><Icon name="edit" size={17} /></button>
+        </div>
         <p className={`mono ${styles.path}`}>{directory.path}</p>
-        <Freshness summary={summary} now={now} />
-        {last && <ScanErrors scan={last} />}
+        {!attempt && <Freshness summary={summary} now={now} />}
       </div>
+      {last && <nav className={`${styles.links} ${styles.jumps}`} aria-label={t('directory.jump')}>
+        <a href="#contents">{t('treemap.title')}</a>
+        <a href="#history">{t('history.title')}</a>
+      </nav>}
       <button type="button" className="button" disabled={busy} onClick={() => scanNow.mutate(id)}>
         <Icon name="scan" size={18} />{scanLabel}
       </button>
     </header>
+    {attempt && <div className={`notice ${styles.incident}`}>
+      <Freshness summary={summary} now={now} />
+      <div className={styles.links}>
+        <button className="button secondary small" type="button" onClick={() => openSettings(id)}>{t('directory.review')}</button>
+        {attempt.has_log && <button className="button secondary small" type="button" disabled={download.isPending}
+          onClick={() => download.mutate(attempt.id)}>{t('history.log')}</button>}
+        <button className="button small" type="button" disabled={busy} onClick={() => scanNow.mutate(id)}>{t('common.retry')}</button>
+      </div>
+      {download.error && <Notice error>{errorMessage(download.error)}</Notice>}
+    </div>}
+    {last && <ScanErrors scan={last} />}
     {scanNow.error && <Notice error>{errorMessage(scanNow.error)}</Notice>}
     {progress && <ScanProgress progress={progress} />}
-    <Cards summary={summary} settings={settings.data} now={now} />
+    {progress && last && <p className="muted small">{t('directory.previousResults')}</p>}
+    {justFinished && <div className={styles.result} data-partial={last.error_count > 0} role="status">
+      <Icon name={last.error_count ? 'warning' : 'check'} size={18} />
+      <span>{t('directory.finished', { duration: formatDuration(last.duration_seconds) })}
+        {last.error_count > 0 && <> · {t('cards.errors', { count: last.error_count })}</>}
+        {previous && comparable(previous, last) && last.total_bytes !== null && previous.total_bytes !== null
+          && <> · {formatDelta(last.total_bytes - previous.total_bytes)}</>}
+      </span>
+      {previous?.has_detail && <button type="button" className="button secondary small"
+        onClick={() => openScan(null, true)}>{t('directory.viewChanges')}</button>}
+    </div>}
+    {historical && <strong className="small">{t('cards.current')}</strong>}
+    <Cards summary={summary} settings={settings.data} now={now} previous={previous} />
     {last
-      ? <Explorer summary={summary} ref={contents} />
+      ? <Explorer summary={summary} scans={scans} ref={contents} />
       : !progress && <section className={`card ${styles.empty}`}>
         <h2>{t('directory.emptyTitle')}</h2>
         <p className="muted">{t('directory.emptyText')}</p>
       </section>}
-    <History directoryId={id} settings={settings.data} shown={scanParam(search, 'scan')} onOpen={openScan} />
+    <History directoryId={id} settings={settings.data} shown={chosen} onOpen={openScan} />
   </div>
 }

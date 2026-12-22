@@ -91,12 +91,13 @@ function AllNotesDialog({ onClose }: { onClose: () => void }) {
   </Window>
 }
 
-/** What is new since the last visit (once, when the app opens) and the button that lists every note. */
+/** Signal unread notes without interrupting a scan or an open directory. */
 export function WhatsNew() {
   const { t } = useI18n()
   const queryClient = useQueryClient()
   const answer = useWhatsNew()
   const [news, setNews] = useState<Note[] | null>(null)
+  const [showNews, setShowNews] = useState(false)
   const [all, setAll] = useState(false)
   const decided = useRef(false)
   const button = useRef<HTMLButtonElement>(null)
@@ -114,6 +115,8 @@ export function WhatsNew() {
   function closeNews() {
     if (news) void markRead(queryClient, news.map(note => note.id))
     setNews(null)
+    setShowNews(false)
+    requestAnimationFrame(() => button.current?.focus())
   }
 
   function closeAll() {
@@ -123,10 +126,14 @@ export function WhatsNew() {
   }
 
   return <>
-    <button ref={button} type="button" className="icon-button" aria-label={t('whatsNew.title')} title={t('whatsNew.title')} onClick={() => setAll(true)}>
-      <Icon name="bell" />
+    <button ref={button} type="button" className={`icon-button ${styles.trigger}`} aria-label={t('whatsNew.title')}
+      aria-description={news ? t('whatsNew.unread', { count: news.length }) : undefined}
+      title={news ? t('whatsNew.unread', { count: news.length }) : t('whatsNew.title')}
+      onClick={() => news ? setShowNews(true) : setAll(true)}>
+      <Icon name="sparkles" />
+      {news && <span className={styles.dot} aria-hidden="true" />}
     </button>
-    {news && !all && <NewsDialog notes={news} onClose={closeNews} />}
+    {news && showNews && <NewsDialog notes={news} onClose={closeNews} />}
     {all && <AllNotesDialog onClose={closeAll} />}
   </>
 }

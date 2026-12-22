@@ -1,0 +1,11 @@
+{
+  "kind": "new",
+  "en": {
+    "title": "See which folders changed most between two dates",
+    "body": "Changes ranks increases and decreases around zero. The table uses percentages from the final scan, and small differences now show their actual size. Jump to a changed folder, explore both history charts with a slider or show only scans with issues."
+  },
+  "es": {
+    "title": "Descubre qué carpetas cambiaron más entre dos fechas",
+    "body": "Cambios ordena aumentos y descensos alrededor de cero. La tabla usa los porcentajes del escaneo final y las variaciones pequeñas muestran su valor real. Salta a la carpeta afectada, recorre los gráficos del historial o filtra los escaneos con incidencias."
+  }
+}

@@ -29,8 +29,9 @@ test('add a directory, scan it, explore the treemap and see what changed', async
   const dialog = page.getByRole('dialog', { name: 'Settings' })
   await expect(dialog.getByRole('heading', { name: 'Add a directory' })).toBeVisible()
   await dialog.getByRole('group', { name: 'Folders' }).getByRole('button', { name: 'storage' }).click()
-  await dialog.getByRole('button', { name: 'Use this folder' }).click()
+  await dialog.getByRole('button', { name: /^Use .*\/storage$/ }).click()
   await dialog.getByLabel('Name').fill('Storage')
+  await dialog.getByRole('button', { name: /^Advanced/ }).click()
   await dialog.getByText('Maximum', { exact: true }).click()
   await expect(dialog.getByRole('radio', { name: 'Maximum' })).toBeChecked()
   await expect(dialog.getByText(/^Next runs \(server time/)).toBeVisible()
@@ -42,7 +43,7 @@ test('add a directory, scan it, explore the treemap and see what changed', async
   await expect(page.getByRole('main').getByText('Not scanned yet').first()).toBeVisible()
   await page.getByRole('button', { name: 'Scan now' }).click()
   await expect(page.getByRole('main').getByText('Updated a few seconds ago')).toBeVisible({ timeout: 60_000 })
-  await expect(page.getByRole('navigation', { name: 'Directories' }).getByRole('link', { name: /Storage/ })).toContainText('Updated')
+  await expect(page.getByRole('navigation', { name: 'Directories' }).getByRole('link', { name: /^Storage/ })).toContainText('Updated')
 
   // The scan's log, from the latest scans: its directory, its events and how it ended.
   const saving = page.waitForEvent('download')
@@ -68,8 +69,8 @@ test('add a directory, scan it, explore the treemap and see what changed', async
   await expect(changes).toBeEnabled({ timeout: 60_000 })
   await changes.click()
   await expect(page.getByText(/^From .+ to .+$/)).toBeVisible()
-  // The emptied recycle bin is still there, as deleted, and the new season shows up as a change.
-  await expect(page.getByRole('row', { name: /#recycle .* deleted/ })).toBeVisible()
+  // The earlier scan includes the recycle bin, but its absence doesn't prove deletion.
+  await expect(page.getByRole('row', { name: /#recycle .*not in this scan/ })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Biggest changes' })).toBeVisible()
   await expect(page.getByRole('listitem').filter({ hasText: /^Media\/Series\/.+ new$/ }).first()).toBeVisible()
   await expectAccessible(page)
@@ -87,6 +88,7 @@ test('settings explain every option, and the menu remembers being hidden', async
   await page.getByRole('button', { name: 'Settings' }).click()
   const dialog = page.getByRole('dialog', { name: 'Settings' })
   await dialog.getByRole('button', { name: /^Edit / }).first().click()
+  await dialog.getByRole('button', { name: /^Advanced/ }).click()
   const tip = dialog.getByRole('button', { name: 'About gdu' })
   await tip.hover()
   await expect(page.getByRole('tooltip')).toContainText('8 threads at most')

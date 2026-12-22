@@ -186,7 +186,8 @@ the few `<code>` chunks rendered by the `rich` helper.
 ## What's new notes
 
 Changes people will notice come with a note in `frontend/src/whatsNew/notes/`, one JSON file named
-`YYYY-MM-DD-slug.json`, shown in the top bar's bell dialog until each person reads it:
+`YYYY-MM-DD-slug.json`. A dot on the sparkles button in the top bar tells visitors there are
+unread updates; opening it shows these first, then the full archive on the next visit:
 
 ```json
 {

@@ -1,9 +1,10 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Dialog, Heading, Modal, ModalOverlay, Tab, TabList, TabPanel, Tabs } from 'react-aria-components'
-import { useNavigate } from 'react-router'
+import { useBeforeUnload, useBlocker, useNavigate } from 'react-router'
 import { errorMessage } from '../api/client'
-import { useDirectories, useOrderDirectories } from '../api/hooks'
+import { useDirectories, useOrderDirectories, useScanNow } from '../api/hooks'
 import { useI18n } from '../i18n'
-import { presetOf } from '../lib/schedule'
+import { scheduleText } from '../lib/schedule'
 import { DirectoryForm } from './DirectoryForm'
 import { GeneralSettings } from './GeneralSettings'
 import { Icon } from './Icon'
@@ -38,13 +39,12 @@ function DirectoryList({ onNavigate }: { onNavigate: (target: SettingsTarget) =>
     {items.length === 0 && directories.data && <p className="muted">{t('sidebar.empty')}</p>}
     <ul className={styles.rows}>
       {items.map(({ directory }, index) => {
-        const preset = presetOf(directory.cron)
         return <li key={directory.id} className={styles.row}>
           <div className={styles.rowText}>
             <strong>{directory.name}</strong>
             <span className="mono small muted">{directory.path}</span>
             <span className="small muted">
-              {preset === 'custom' ? directory.cron : t(`schedule.presets.${preset}`)}
+              {scheduleText(directory.cron)}
               {' · '}{t(`engines.${directory.engine}.name`)}
               {!directory.enabled && <> · {t('settings.paused')}</>}
             </span>
@@ -79,6 +79,42 @@ export function SettingsDialog({ target, onNavigate, onClose }: {
   const { t } = useI18n()
   const navigate = useNavigate()
   const tab: TabKey = target === 'general' || target === 'notifications' ? target : 'directories'
+  const [lastDirectory, setLastDirectory] = useState<SettingsTarget>('directories')
+  const directory = tab === 'directories' ? target : lastDirectory
+  const dirty = useRef({ directory: false, general: false })
+  const directoryDirty = useCallback((value: boolean) => { dirty.current.directory = value }, [])
+  const generalDirty = useCallback((value: boolean) => { dirty.current.general = value }, [])
+  const scan = useScanNow()
+  const [created, setCreated] = useState<number | null>(null)
+  useEffect(() => {
+    if (tab === 'directories') {
+      setLastDirectory(target)
+      if (target === 'directories') directoryDirty(false)
+    }
+  }, [tab, target, directoryDirty])
+
+  // Switching tabs keeps both forms mounted. Closing the dialog or replacing a draft does not.
+  const blocker = useBlocker(({ nextLocation }) => {
+    const next = new URLSearchParams(nextLocation.search).get('settings')
+    if (!next) return dirty.current.general || dirty.current.directory
+    return dirty.current.directory && next !== String(directory) && next !== 'general' && next !== 'notifications'
+  })
+  useBeforeUnload(event => {
+    if (dirty.current.directory || dirty.current.general) event.preventDefault()
+  })
+
+  function done(saved: number | null, startScan = false) {
+    if (saved === null || directory !== 'new') {
+      onNavigate('directories')
+      return
+    }
+    const open = () => navigate(`/directories/${saved}`)
+    setCreated(saved)
+    if (startScan) {
+      scan.mutate(saved, { onSuccess: open })
+    } else void open()
+  }
+
   return <ModalOverlay isOpen isDismissable onOpenChange={open => { if (!open) onClose() }} className={styles.overlay}>
     <Modal className={styles.modal}>
       <Dialog className={styles.dialog} aria-labelledby="settings-title">
@@ -88,28 +124,39 @@ export function SettingsDialog({ target, onNavigate, onClose }: {
             <Icon name="close" />
           </button>
         </div>
-        <Tabs selectedKey={tab} onSelectionChange={key => onNavigate(TABS.find(item => item === key) ?? 'directories')}>
+        <Tabs selectedKey={tab} onSelectionChange={key => onNavigate(key === 'directories' ? directory : key === 'general' ? 'general' : 'notifications')}>
           <TabList aria-label={t('settings.title')} className={styles.tabs}>
             {TABS.map(item => <Tab key={item} id={item} className={styles.tab}>{t(`settings.tabs.${item}`)}</Tab>)}
           </TabList>
-          <TabPanel id="directories" className={styles.panel}>
-            {target === 'new' || typeof target === 'number'
-              ? <DirectoryForm key={String(target)} id={target === 'new' ? null : target}
-                onDone={saved => {
-                  if (saved !== null && target === 'new') {
-                    onClose()
-                    navigate(`/directories/${saved}`)
-                  } else onNavigate('directories')
-                }}
-                onDeleted={() => {
-                  onNavigate('directories')
-                  navigate('/')
-                }} />
-              : <DirectoryList onNavigate={onNavigate} />}
+          <TabPanel id="directories" shouldForceMount className={styles.panel}>
+            {created !== null
+              ? <div className={styles.list}>
+                {scan.error
+                  ? <Notice error>{t('form.savedScanFailed')} {errorMessage(scan.error)}</Notice>
+                  : <p role="status">{t(scan.isPending ? 'directory.queued' : 'form.saved')}</p>}
+                <button className="button" type="button" onClick={() => void navigate(`/directories/${created}`)}>{t('form.openSaved')}</button>
+              </div>
+              : directory === 'new' || typeof directory === 'number'
+                ? <DirectoryForm key={String(directory)} id={directory === 'new' ? null : directory}
+                  onDirty={directoryDirty} onDone={done} onDeleted={() => void navigate('/')} />
+                : <DirectoryList onNavigate={onNavigate} />}
           </TabPanel>
-          <TabPanel id="general" className={styles.panel}><GeneralSettings /></TabPanel>
+          <TabPanel id="general" shouldForceMount className={styles.panel}><GeneralSettings onDirty={generalDirty} /></TabPanel>
           <TabPanel id="notifications" className={styles.panel}><NotificationSettings /></TabPanel>
         </Tabs>
+        {blocker.state === 'blocked' && <ModalOverlay isOpen isDismissable className={styles.overlay}
+          onOpenChange={open => { if (!open) blocker.reset() }}>
+          <Modal className={styles.confirm}>
+            <Dialog className={styles.dialog} role="alertdialog" aria-labelledby="discard-title">
+              <Heading slot="title" id="discard-title">{t('settings.discardTitle')}</Heading>
+              <p>{t('settings.discardWarning')}</p>
+              <div className={styles.rowActions}>
+                <button type="button" className="button" onClick={() => blocker.reset()}>{t('settings.stay')}</button>
+                <button type="button" className="button danger" onClick={() => blocker.proceed()}>{t('settings.discard')}</button>
+              </div>
+            </Dialog>
+          </Modal>
+        </ModalOverlay>}
       </Dialog>
     </Modal>
   </ModalOverlay>
