@@ -1,3 +1,5 @@
+import { intlLocale, t } from '../i18n'
+
 /** Schedule presets offered by the form; anything else is a custom cron expression. */
 export const PRESETS = {
   manual: null,
@@ -14,6 +16,20 @@ export function presetOf(cron: string | null): Preset {
     if (expression === cron) return name as Preset
   }
   return 'custom'
+}
+
+/** Only describe expressions we can translate exactly; the server still interprets cron. */
+export function scheduleText(cron: string | null): string {
+  const preset = presetOf(cron)
+  if (preset !== 'custom' || !cron) return t(`schedule.presets.${preset}`)
+  const match = /^(\d{1,2}) (\d{1,2}) \* \* (\*|[0-7])$/.exec(cron)
+  if (!match) return t('schedule.presets.custom')
+  const [, minutes, hours, day] = match
+  const time = `${hours.padStart(2, '0')}:${minutes.padStart(2, '0')}`
+  if (day === '*') return t('schedule.dailyAt', { time })
+  const weekday = new Intl.DateTimeFormat(intlLocale(), { weekday: 'long', timeZone: 'UTC' })
+    .format(Date.UTC(2023, 0, 1 + Number(day)))
+  return t('schedule.weeklyAt', { weekday, time })
 }
 
 /** Five fields of numbers, `*`, ranges, lists and steps (the server validates the details). */

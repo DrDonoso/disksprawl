@@ -1,0 +1,11 @@
+{
+  "kind": "improved",
+  "en": {
+    "title": "Add a directory and start its first scan in one step",
+    "body": "Use + in the directory menu or edit a directory beside its name. Advanced holds the technical choices. Switching settings tabs keeps your draft, and paused schedules no longer list upcoming scans."
+  },
+  "es": {
+    "title": "Añade un directorio y empieza a escanear en un solo paso",
+    "body": "Usa el botón + del menú o edita un directorio junto a su nombre. Las opciones técnicas están en Avanzado. Al cambiar de pestaña se conserva el borrador y las programaciones en pausa ya no muestran próximas ejecuciones."
+  }
+}

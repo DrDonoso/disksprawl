@@ -16,10 +16,20 @@
   text-align: center;
 }
 
-.banner a {
+.banner a, .banner button {
   color: var(--bg);
   font-weight: 700;
 }
+
+.banner button {
+  background: transparent;
+  border: 0;
+  padding: 2px;
+  cursor: pointer;
+  text-decoration: underline;
+}
+.banner :focus-visible { outline-color: var(--bg); }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
 .overlay {
   position: fixed;
@@ -28,6 +38,7 @@
   display: grid;
   place-items: center;
   padding: 16px;
+  overflow-y: auto;
   background: rgba(0, 0, 0, 0.45);
 }
 
@@ -52,4 +63,5 @@
 
 .dialog button {
   justify-self: start;
+  white-space: normal;
 }

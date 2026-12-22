@@ -1,6 +1,6 @@
-import { Component, type ReactNode } from 'react'
+import { Component, useState, type ReactNode } from 'react'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { BrowserRouter, Route, Routes } from 'react-router'
+import { createBrowserRouter, RouterProvider, ScrollRestoration } from 'react-router'
 import { errorMessage, queryClient } from './api/client'
 import { useAuthStatus } from './api/hooks'
 import { I18nRoot, useI18n } from './i18n'
@@ -44,23 +44,24 @@ function AuthGate({ children }: { children: ReactNode }) {
 }
 
 export function App({ chrome }: { chrome?: ReactNode }) {
+  const [router] = useState(() => createBrowserRouter([{
+    element: <><Shell banner={chrome} /><ScrollRestoration /></>,
+    errorElement: <CrashNotice />,
+    children: [
+      { index: true, element: <Home /> },
+      { path: 'directories/:id', element: <DirectoryPage /> },
+      { path: '*', element: <NotFound /> },
+    ],
+  }]))
   return <I18nRoot>
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <Boundary>
-          <AuthGate>
-            <PushProvider>
-              <Routes>
-                <Route element={<Shell banner={chrome} />}>
-                  <Route index element={<Home />} />
-                  <Route path="directories/:id" element={<DirectoryPage />} />
-                  <Route path="*" element={<NotFound />} />
-                </Route>
-              </Routes>
-            </PushProvider>
-          </AuthGate>
-        </Boundary>
-      </BrowserRouter>
+      <Boundary>
+        <AuthGate>
+          <PushProvider>
+            <RouterProvider router={router} />
+          </PushProvider>
+        </AuthGate>
+      </Boundary>
     </QueryClientProvider>
   </I18nRoot>
 }

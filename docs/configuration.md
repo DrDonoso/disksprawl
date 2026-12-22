@@ -127,8 +127,11 @@ see [permissions](deployment.md#permissions).
 
 ## Settings in the interface
 
-**⚙ Settings → Directories** lists the directories in the order of the menu, adds new ones with a
-folder picker that browses `/data`, and edits each one:
+**⚙ Settings → Directories** lists the directories in the order of the menu. You can also use
+**+** in the menu or the pencil beside a directory's name. Pick a folder under `/data`, name
+it and choose a schedule. **Advanced** shows the engine, pace, measurement and exclusions.
+**Add directory** saves it; **Add and scan now** also queues the first scan. Switching tabs keeps
+unsaved edits until you save or discard them.
 
 | Option | Default | Notes |
 | --- | --- | --- |
@@ -145,7 +148,7 @@ folder picker that browses `/data`, and edits each one:
 
 Cron expressions have the usual five fields: minute, hour, day of the month, month and day of the
 week (0 or 7 is Sunday). When both day fields are restricted, a run needs both to match. The form
-checks the expression as you type and shows its next three runs.
+checks the expression as you type and shows its next three runs in server time, unless paused.
 
 **⚙ Settings → General** holds the settings of the whole installation:
 
@@ -158,8 +161,9 @@ checks the expression as you type and shows its next three runs.
 | Critical threshold | 90 % | 2–100 | From this use on, it turns red. Must be above the warning threshold. |
 | Days scan logs are kept | 30 | 1–3650 | Each scan's [log file](#scan-logs) is deleted this many days after the scan ends. |
 
-**⚙ Settings → Notifications** turns on the notifications of the browser or phone it is opened on,
-and chooses which ones it gets: see below.
+**⚙ Settings → Notifications** (also the bell in the top bar) turns on the notifications of the
+browser or phone it is opened on, and chooses which ones it gets. Unlike General, changes here
+apply immediately to this device only: see below.
 
 ## Scan logs
 

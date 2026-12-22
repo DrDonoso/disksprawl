@@ -1,10 +1,17 @@
 /** Colors of the treemap, for each theme: text on every tile keeps a contrast of at least 4.5:1. */
 export type Theme = 'light' | 'dark'
 
-/** "Size" view: a distinct hue per position, light tiles with dark text or dark tiles with light text. */
-export function sizeColor(index: number, theme: Theme): string {
-  const hue = (index * 47) % 360
-  return theme === 'dark' ? `hsl(${hue}, 45%, 27%)` : `hsl(${hue}, 55%, 82%)`
+const PALETTE = {
+  light: ['#bfd6e6', '#ccd6fa', '#bbdfd7', '#d7d3ff', '#c1d5ff', '#c2ecf5', '#b4e6ed', '#e2d5f5', '#adc5f2'],
+  dark: ['#305466', '#344677', '#25514a', '#423b76', '#26467e', '#20546b', '#18525f', '#513864', '#274470'],
+}
+
+/** The path, not the rank, identifies a folder across scans and sort orders. */
+export function sizeColor(path: string, theme: Theme): string {
+  let index = 0
+  for (let i = 0; i < path.length; i++) index = (index * 31 + path.charCodeAt(i)) >>> 0
+  const colors = PALETTE[theme]
+  return colors[index % colors.length]
 }
 
 /** Bytes a change needs for full intensity: a quarter of the folder, and at least 2 GB. */
@@ -12,23 +19,20 @@ function intensity(delta: number, before: number): number {
   return Math.min(1, Math.abs(delta) / Math.max(before * 0.25, 2e9))
 }
 
-/** "Changes" view: grey when unchanged, green when space was freed, red when it grew. */
+/** "Changes" view: zero stays neutral, teal for decreases and coral for increases. */
 export function changeColor(delta: number, before: number, theme: Theme): string {
   if (!delta) return theme === 'dark' ? '#3a3a3a' : '#e3e5e8'
   const f = intensity(delta, before)
   if (theme === 'dark') {
-    return delta < 0 ? `hsl(130, ${35 + 40 * f}%, ${28 - 4 * f}%)` : `hsl(0, ${35 + 40 * f}%, ${30 - 2 * f}%)`
+    return delta < 0 ? `hsl(168, ${20 + 45 * f}%, 23%)` : `hsl(13, ${20 + 40 * f}%, 28%)`
   }
-  return delta < 0 ? `hsl(130, ${35 + 30 * f}%, ${86 - 18 * f}%)` : `hsl(0, ${45 + 30 * f}%, ${88 - 18 * f}%)`
+  return delta < 0 ? `hsl(168, ${28 + 30 * f}%, ${89 - 22 * f}%)` : `hsl(13, ${42 + 36 * f}%, ${92 - 17 * f}%)`
 }
 
 /** Text color on any tile of a theme. */
 export function tileText(theme: Theme): string {
   return theme === 'dark' ? '#f4f5f7' : '#14171c'
 }
-
-/** Changes smaller than this are labelled "no change" (the color still shows them). */
-export const UNCHANGED_BYTES = 50 * 1000 * 1000
 
 /** Bytes not assigned to subfolders get their own tile from this share of the parent. */
 export const OTHER_SHARE = 0.005

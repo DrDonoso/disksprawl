@@ -12,7 +12,7 @@
  * - SCREENSHOT_ONLY: comma-separated names to capture only some, e.g. `overview,mobile`.
  *
  * Every screenshot starts a fresh browser (each page load starts the demo over), in English with
- * the light theme, at 1440×900 or on a 390×844 phone, with the demo banner hidden. The clock is
+ * the light theme, at 1440×900 (1200 high for history) or on a 390×844 phone, without the demo banner. The clock is
  * fixed at 17:30 UTC of the day of the capture, so the texts do not depend on when the script runs.
  * Console errors and /api requests the demo does not answer make it fail.
  *
@@ -69,6 +69,7 @@ const SHOTS = [
   {
     name: 'history',
     path: '/directories/3',
+    device: { ...DESKTOP, viewport: { width: 1440, height: 1200 } },
     async capture(page) {
       await page.getByRole('heading', { name: 'Latest scans' }).waitFor()
       return section(page, 'History')
@@ -79,6 +80,7 @@ const SHOTS = [
     path: '/directories/1?settings=1',
     async capture(page) {
       const dialog = page.getByRole('dialog', { name: 'Settings' })
+      await dialog.getByRole('button', { name: /^Advanced/ }).click()
       await dialog.getByRole('radio', { name: /gdu/ }).waitFor()
       const tip = dialog.getByRole('button', { name: 'About gdu' })
       await tip.scrollIntoViewIfNeeded()
@@ -104,7 +106,7 @@ const SHOTS = [
     name: 'sidebar',
     path: '/directories/2',
     device: { ...DESKTOP, deviceScaleFactor: 2 },
-    clip: { x: 0, y: 0, width: 720, height: 450 },
+    clip: { x: 0, y: 0, width: 720, height: 730 },
     capture: scan,
   },
   {

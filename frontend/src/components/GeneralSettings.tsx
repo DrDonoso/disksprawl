@@ -18,7 +18,7 @@ const FIELDS = [
 
 /** Capacity sampling, history kept, the smallest folder stored, the thresholds and how long scan
  * logs are kept. */
-export function GeneralSettings() {
+export function GeneralSettings({ onDirty }: { onDirty?: (dirty: boolean) => void }) {
   const { t } = useI18n()
   const settings = useSettings()
   const version = useVersion()
@@ -33,6 +33,9 @@ export function GeneralSettings() {
       setValues(rest)
     }
   }, [settings.data, values])
+
+  const dirty = Boolean(values && settings.data && FIELDS.some(({ key }) => values[key] !== settings.data?.[key]))
+  useEffect(() => { onDirty?.(dirty) }, [dirty, onDirty])
 
   if (settings.error) return <Notice error>{errorMessage(settings.error)}</Notice>
   if (!values) return <p className="muted">{t('shell.loading')}</p>
@@ -55,14 +58,18 @@ export function GeneralSettings() {
         </span>
         <input id={`${id}-${field.key}`} type="number" className={styles.number} min={field.min} max={field.max} step={1}
           value={form[field.key]} aria-invalid={Boolean(fields[field.key])}
-          onChange={event => setValues({ ...form, [field.key]: Number(event.target.value) })} />
+          onChange={event => {
+            setSaved(false)
+            setValues({ ...form, [field.key]: Number(event.target.value) })
+          }} />
         {fields[field.key] && <span className="field-error">{fieldMessage(fields[field.key])}</span>}
       </div>)}
       <p className="muted small">{t('general.timezone', { timezone: settings.data?.timezone ?? '' })}</p>
     </fieldset>
     {save.error && <Notice error>{errorMessage(save.error)}</Notice>}
-    {saved && <Notice>{t('general.saved')}</Notice>}
-    <div className={styles.actions}>
+    {saved && !dirty && <p role="status">{t('general.saved')}</p>}
+    <div className={`${styles.actions} ${styles.footer}`}>
+      {dirty && <span className="muted small">{t('settings.unsaved')}</span>}
       <button type="submit" className="button" disabled={save.isPending}>{save.isPending ? t('common.saving') : t('common.save')}</button>
     </div>
     {version.data && <p className="muted small">{t('general.version', { version: version.data.version })}</p>}

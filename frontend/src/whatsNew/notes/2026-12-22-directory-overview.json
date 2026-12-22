@@ -1,0 +1,11 @@
+{
+  "kind": "improved",
+  "en": {
+    "title": "A compact overview of directories and shared volumes",
+    "body": "See the latest size change, space left and next scan together. The menu groups directories that share a volume. Search and sort the folder list or explore the map. The bell opens notifications; the sparkles show unread updates."
+  },
+  "es": {
+    "title": "Resumen compacto de directorios y volúmenes compartidos",
+    "body": "Consulta juntos el cambio de tamaño, el espacio libre y el próximo escaneo. El menú agrupa los directorios del mismo volumen. Busca y ordena carpetas en la lista o explora el mapa. La campana abre las notificaciones y los destellos indican las novedades sin leer."
+  }
+}

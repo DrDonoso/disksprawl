@@ -13,3 +13,10 @@
   display: grid;
   gap: 6px;
 }
+
+.steps [aria-current='step'] {
+  border-left: 3px solid var(--primary);
+  background: var(--surface-2);
+  border-radius: var(--radius-small);
+  padding: 8px 12px;
+}

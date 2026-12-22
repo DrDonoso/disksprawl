@@ -28,6 +28,5 @@
 /* No animation: an indeterminate bar is a striped, static band. */
 .indeterminate {
   width: 100%;
-  opacity: 0.55;
-  background-image: repeating-linear-gradient(-45deg, transparent 0 8px, rgba(255, 255, 255, 0.35) 8px 16px);
+  background: repeating-linear-gradient(-45deg, transparent 0 8px, var(--primary) 8px 12px);
 }

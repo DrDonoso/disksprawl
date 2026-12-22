@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ToggleButton, ToggleButtonGroup } from 'react-aria-components'
 import { errorMessage } from '../api/client'
 import { useCapacityHistory, useDownloadLog, useScans } from '../api/hooks'
 import type { ScanOut, SettingsOut } from '../api/schema.gen'
 import { useI18n } from '../i18n'
-import { formatBytes, formatDateTime, formatDuration, formatPercent } from '../lib/format'
+import { formatBytes, formatDateTime, formatDelta, formatDuration, formatPercent } from '../lib/format'
+import { comparable } from '../lib/blocks'
 import { failureReason } from '../lib/messages'
 import { Icon } from './Icon'
 import { LineChart, type Point } from './LineChart'
@@ -12,18 +13,42 @@ import { Notice } from './ui'
 import styles from './History.module.css'
 
 const RANGES = [30, 90, 365] as const
+const PAGE_SIZE = 10
 type Range = (typeof RANGES)[number]
 
 function StatusCell({ scan }: { scan: ScanOut }) {
   const { t } = useI18n()
   const label = t(`history.statuses.${scan.status}`)
   if (scan.status === 'completed' && scan.error_count) {
-    return <span className={styles.warn}>{label} · {t('cards.errors', { count: scan.error_count })}</span>
+    return <details className={styles.issue}>
+      <summary className={styles.warn}>{label} · {t('cards.errors', { count: scan.error_count })}</summary>
+      {scan.error_sample.map((error, index) => <p key={index}><code>{error.path}</code> — {error.message}</p>)}
+      <p>{t('directory.errorsHelp')}</p>
+    </details>
   }
   if (scan.status === 'failed') {
-    return <span className={styles.bad} title={failureReason(scan.message) ?? undefined}>{label}</span>
+    return <details className={styles.issue}>
+      <summary className={styles.bad}>{label}</summary>
+      <p>{failureReason(scan.message) ?? t('errors.codes.scan_failed')}</p>
+    </details>
   }
   return <span className={scan.status === 'completed' ? '' : 'muted'}>{label}</span>
+}
+
+function ChartState({ query, empty, children }: {
+  query: { isPending: boolean; error: Error | null; refetch: () => Promise<unknown> }
+  empty: string | null
+  children: ReactNode
+}) {
+  const { t } = useI18n()
+  if (query.error) return <Notice error>
+    {errorMessage(query.error)} <button type="button" className="button secondary small"
+      onClick={() => void query.refetch()}>{t('common.retry')}</button>
+  </Notice>
+  if (query.isPending || empty) return <p className={`muted ${styles.placeholder}`} role="status">
+    {query.isPending ? t('shell.loading') : empty}
+  </p>
+  return children
 }
 
 /**
@@ -39,8 +64,11 @@ export function History({ directoryId, settings, shown, onOpen }: {
   /** Shows a scan in the treemap; null, the latest one. */
   onOpen: (scan: number | null) => void
 }) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const [days, setDays] = useState<Range>(90)
+  const [limit, setLimit] = useState(PAGE_SIZE)
+  const [issuesOnly, setIssuesOnly] = useState(false)
+  const [expanded, setExpanded] = useState<number | null>(null)
   const scans = useScans(directoryId, days)
   const capacity = useCapacityHistory(directoryId, days)
   const downloadLog = useDownloadLog()
@@ -61,39 +89,68 @@ export function History({ directoryId, settings, shown, onOpen }: {
     value: point.percent,
     label: `${formatDateTime(point.measured_at)}: ${formatPercent(point.percent / 100, undefined, 1)}`,
   }))
-  const recent = items.slice(0, 10)
-  return <section className={`card ${styles.history}`} aria-labelledby="history-title">
+  const filtered = issuesOnly ? items.filter(scan => scan.error_count || scan.status === 'failed' || scan.status === 'interrupted') : items
+  const recent = filtered.slice(0, limit)
+  const sizeChange = sizePoints.length > 1 && completed.every(scan => comparable(scan, completed[0]))
+    ? sizePoints[sizePoints.length - 1].value - sizePoints[0].value : null
+  const usageChange = volumePoints.length > 1
+    ? new Intl.NumberFormat(locale, { signDisplay: 'exceptZero', maximumFractionDigits: 1 })
+      .format(volumePoints[volumePoints.length - 1].value - volumePoints[0].value)
+    : null
+  return <section className={`card ${styles.history}`} id="history" tabIndex={-1} aria-labelledby="history-title">
     <div className={styles.head}>
       <h2 id="history-title">{t('history.title')}</h2>
       <ToggleButtonGroup aria-label={t('history.range')} selectionMode="single" disallowEmptySelection
-        selectedKeys={[String(days)]} className={styles.toggle}
-        onSelectionChange={keys => setDays(Number([...keys][0]) as Range)}>
-        {RANGES.map(range => <ToggleButton key={range} id={String(range)} className={styles.toggleButton}>
+        selectedKeys={[String(days)]} className="segmented"
+        onSelectionChange={keys => { setDays(Number([...keys][0]) as Range); setLimit(PAGE_SIZE); setExpanded(null) }}>
+        {RANGES.map(range => <ToggleButton key={range} id={String(range)}>
           {t('history.days', { count: range })}
         </ToggleButton>)}
       </ToggleButtonGroup>
     </div>
-    <div className={`${styles.body} ${recent.length > 0 ? styles.split : ''}`}>
+    <div className={`${styles.body} ${items.length > 0 ? styles.split : ''}`}>
       <div className={styles.charts}>
         <figure>
-          <figcaption>{t('history.size')}</figcaption>
-          <LineChart points={sizePoints} label={t('history.size')} format={value => formatBytes(value)}
-            onOpen={point => { if (point.id !== undefined) open(point.id) }} current={shown} />
+          <figcaption>{t('history.size')}
+            {sizeChange !== null && <span className={sizeChange > 0 ? 'delta-up' : sizeChange < 0 ? 'delta-down' : 'muted'}>
+              {t('history.periodChange', { value: formatDelta(sizeChange) })}
+            </span>}
+          </figcaption>
+          <ChartState query={scans} empty={sizePoints.length ? null : t('history.emptySize')}>
+            <LineChart key={days} points={sizePoints} label={t('history.size')} format={value => formatBytes(value)}
+              onOpen={point => { if (point.id !== undefined) open(point.id) }} current={shown} />
+          </ChartState>
+          {sizePoints.length > 1 && sizeChange === null && <p className="small muted">{t('treemap.caution')}</p>}
         </figure>
         <figure>
-          <figcaption>{t('history.volume')}</figcaption>
-          <LineChart points={volumePoints} label={t('history.volume')} min={0} max={100} color="var(--chart-volume)"
-            format={value => formatPercent(value / 100)}
-            thresholds={settings ? [
-              { value: settings.warn_percent, color: 'var(--warn-fill)' },
-              { value: settings.critical_percent, color: 'var(--danger-fill)' },
-            ] : []} />
+          <figcaption>{t('history.volume')}
+            {usageChange !== null && <span className="muted">{t('history.points', { value: usageChange })}</span>}
+          </figcaption>
+          <ChartState query={capacity} empty={volumePoints.length ? null : t('history.emptyVolume')}>
+            <LineChart key={days} points={volumePoints} label={t('history.volume')} min={0} max={100} color="var(--chart-volume)"
+              format={value => formatPercent(value / 100)}
+              thresholds={settings ? [
+                { value: settings.warn_percent, color: 'var(--warn-fill)' },
+                { value: settings.critical_percent, color: 'var(--danger-fill)' },
+              ] : []} />
+            {settings && <div className={`small ${styles.thresholds}`}>
+              <span className={styles.warn}>{t('cards.level.warn')} {formatPercent(settings.warn_percent / 100)}</span>
+              <span className={styles.bad}>{t('cards.level.critical')} {formatPercent(settings.critical_percent / 100)}</span>
+            </div>}
+          </ChartState>
         </figure>
       </div>
-      {recent.length > 0 && <div className={styles.tableWrap}>
-        <h3 id="history-recent">{t('history.recent')}</h3>
+      {items.length > 0 && <div className={styles.tableWrap}>
+        <div className={styles.head}>
+          <h3 id="history-recent">{t('history.recent')}</h3>
+          <label className={styles.filter}><input type="checkbox" checked={issuesOnly} onChange={event => {
+            setIssuesOnly(event.target.checked)
+            setLimit(PAGE_SIZE)
+            setExpanded(null)
+          }} />{t('history.issues')}</label>
+        </div>
         <div className={styles.scroll} role="region" tabIndex={0} aria-labelledby="history-recent">
-          <table>
+          {!recent.length ? <p className="muted" role="status">{t('history.noIssues')}</p> : <table>
             <thead><tr>
               <th scope="col">{t('history.columns.date')}</th>
               <th scope="col">{t('history.columns.status')}</th>
@@ -107,28 +164,38 @@ export function History({ directoryId, settings, shown, onOpen }: {
               {recent.map(scan => {
                 const date = formatDateTime(scan.finished_at ?? scan.started_at ?? scan.queued_at)
                 const current = scan.id === shown
-                return <tr key={scan.id} className={current ? styles.current : undefined}>
+                return <tr key={scan.id} className={current ? styles.current : undefined} data-expanded={expanded === scan.id}>
                   <td className="nowrap">{scan.status === 'completed' && scan.has_detail
                     ? <button type="button" className={styles.open} aria-current={current || undefined} onClick={() => open(scan.id)}>
                       {date} <span className="visually-hidden">({t('history.openHint')})</span>
                     </button>
-                    : date}</td>
+                    : date}
+                    {scan.status === 'completed' && !scan.has_detail && <span className={`small muted ${styles.summaryOnly}`}>{t('history.summaryOnly')}</span>}
+                  </td>
                   <td><StatusCell scan={scan} /></td>
-                  <td>{t(`history.triggers.${scan.trigger}`)}</td>
-                  <td>{t(`engines.${scan.engine}.name`)}</td>
-                  <td className="number">{formatDuration(scan.duration_seconds)}</td>
-                  <td className="number">{scan.total_bytes === null ? '—' : formatBytes(scan.total_bytes)}</td>
-                  <td className={styles.logColumn}>{scan.has_log && <button type="button" className={styles.log}
+                  <td className={styles.extra}><span>{t('history.columns.trigger')}</span>{t(`history.triggers.${scan.trigger}`)}</td>
+                  <td className={styles.extra}><span>{t('history.columns.engine')}</span>{t(`engines.${scan.engine}.name`)}</td>
+                  <td className={`number ${styles.extra}`}><span>{t('history.columns.duration')}</span>{formatDuration(scan.duration_seconds)}</td>
+                  <td className={`number ${styles.size}`}>{formatBytes(scan.total_bytes)}
+                    <button type="button" className={styles.expand} aria-expanded={expanded === scan.id}
+                      aria-label={t('history.details', { date })} onClick={() => setExpanded(expanded === scan.id ? null : scan.id)}>
+                      <Icon name={expanded === scan.id ? 'up' : 'down'} size={16} />
+                    </button>
+                  </td>
+                  <td className={`${styles.extra} ${styles.logColumn}`}><span>{t('history.columns.log')}</span>
+                    {scan.has_log ? <button type="button" className={styles.log}
                     title={t('history.log')} aria-label={t('history.logOf', { date })}
                     disabled={downloadLog.isPending && downloadLog.variables === scan.id}
                     onClick={() => downloadLog.mutate(scan.id)}>
                     <Icon name="download" size={16} />
-                  </button>}</td>
+                  </button> : <small className="muted">{t('history.noLog')}</small>}</td>
                 </tr>
               })}
             </tbody>
-          </table>
+          </table>}
         </div>
+        {filtered.length > limit && <button type="button" className={`button secondary small ${styles.more}`}
+          onClick={() => setLimit(value => value + PAGE_SIZE)}>{t('history.more')}</button>}
         {downloadLog.error && <Notice error>{errorMessage(downloadLog.error)}</Notice>}
       </div>}
     </div>
