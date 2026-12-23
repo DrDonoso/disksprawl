@@ -83,9 +83,9 @@ and exactly which folders grew or shrank between two scans. It only ever reads y
 
 - **"Updated 3 hours ago"** on every directory, and a clear notice when the last scan failed, with
   the data of the last successful one still shown.
-- A navigable **treemap** with stable folder colors, breadcrumbs and a searchable, sortable table
-  of each level. Choose a scan to see the folders as they were then. On a phone, switch between
-  the map and the list without losing your place.
+- A navigable **treemap** with stable folder colors drawn from the DiskSprawl logo, breadcrumbs
+  and a searchable, sortable table at each level. Choose a scan to see the folders as they were
+  then. On a phone, switch between the map and the list without losing your place.
 - **Changes** compares two dated scans. The bars rank folders by the size of the change, with
   decreases in teal and increases in coral. The optional map uses the larger of each folder's two
   sizes, while percentages in the table always use the final scan. A missing folder is not proof
