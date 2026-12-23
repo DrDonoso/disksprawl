@@ -1,0 +1,11 @@
+{
+  "kind": "improved",
+  "en": {
+    "title": "More distinct folder colors on the size map",
+    "body": "The size map now uses the blues, amber, green and coral of the DiskSprawl logo, with matching shades for the dark theme. Each path keeps its color across scans. The Changes map still uses color to show increases and decreases."
+  },
+  "es": {
+    "title": "Colores más fáciles de distinguir en el mapa de tamaño",
+    "body": "El mapa de tamaño usa los azules, el ámbar, el verde y el coral del logo de DiskSprawl, adaptados al tema oscuro. Cada ruta mantiene su color entre escaneos. En Cambios, los colores siguen indicando aumentos y descensos."
+  }
+}

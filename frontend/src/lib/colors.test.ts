@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest'
+import icon from '../../public/icon.svg?raw'
 import type { DiffOut, TreeOut } from '../api/schema.gen'
 import { changeColor, sizeColor, tileText, type Theme } from './colors'
 import { changeBlocks, changeLines, parentPath, sizeBlocks } from './blocks'
@@ -29,6 +30,18 @@ function contrast(a: string, b: string): number {
 }
 
 describe('treemap colors', () => {
+  test('the main Media folders show distinct logo colors and stay distinct in dark mode', () => {
+    const logo = new DOMParser().parseFromString(icon, 'image/svg+xml')
+    const fills = Array.from(logo.querySelectorAll('rect[fill]'), rect => rect.getAttribute('fill'))
+    const folders = ['Series', 'Movies', 'Music', 'Kids', 'Concerts']
+    for (const theme of THEMES) {
+      const colors = folders.map(path => sizeColor(path, theme))
+      const small = ['#recycle', 'Downloads'].map(path => sizeColor(path, theme))
+      expect(new Set([...colors, ...small]).size).toBe(folders.length + small.length)
+      if (theme === 'light') expect(fills).toEqual(expect.arrayContaining(colors))
+    }
+  })
+
   test('changes: grey when unchanged, teal when space was freed, coral when it grew', () => {
     expect(changeColor(0, 100 * GB, 'dark')).toBe('#3a3a3a')
     expect(changeColor(-5 * GB, 100 * GB, 'dark')).not.toEqual(changeColor(5 * GB, 100 * GB, 'dark'))
