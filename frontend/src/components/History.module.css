@@ -35,8 +35,12 @@
 
 .charts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--gap);
+}
+
+@container history (max-width: 660px) {
+  .charts { grid-template-columns: minmax(0, 1fr); }
 }
 
 .charts figure {
@@ -59,6 +63,42 @@
 .placeholder { display: grid; align-content: center; min-height: 170px; }
 .thresholds { display: flex; gap: 16px; flex-wrap: wrap; justify-content: end; }
 .thresholds span { border-bottom: 2px dashed; }
+
+.forecast {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 8px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.forecastTitle { display: flex; align-items: center; gap: 4px; }
+.forecast dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.forecast dl div {
+  background: var(--surface-2);
+  border-radius: var(--radius-small);
+  padding: 10px 12px;
+}
+.forecast dt { color: var(--text-muted); font-size: 0.86rem; }
+.forecast dd {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  margin: 4px 0 0;
+}
+.forecast time { font-size: 0.88rem; }
+
+@container history (max-width: 560px) {
+  .forecast dl { grid-template-columns: minmax(0, 1fr); }
+  .forecast dl div { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
+  .forecast dd { margin: 0; }
+}
 
 .chart {
   position: relative;

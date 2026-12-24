@@ -9,11 +9,12 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from push_helpers import PushService
+from sqlalchemy import func, select
 
 from disksprawl import webpush
 from disksprawl.app import create_app
 from disksprawl.config import Settings
-from disksprawl.db import Scan, transaction, utcnow
+from disksprawl.db import Directory, Scan, transaction, utcnow
 from disksprawl.notifications import Notifier
 from disksprawl.scanning import import_entries
 from disksprawl.scheduler import Scheduler
@@ -148,6 +149,18 @@ def scan(client: TestClient, directory_id: int) -> dict[str, object]:
 
 OPTIONS = {"engine": "native", "threads": 2, "pace": "max", "low_priority": False,
            "measure": "apparent", "one_filesystem": True, "excludes": []}
+
+
+def new_directory(client: TestClient, name: str) -> int:
+    """A directory stored without measuring its volume (tests choose what it measures)."""
+    with transaction(client.app.state.sessions) as db:  # type: ignore[attr-defined]
+        position = (db.scalar(select(func.max(Directory.position))) or 0) + 1
+        directory = Directory(
+            name=name, path=f"/data/{name.lower()}", position=position, cron=None, **OPTIONS
+        )
+        db.add(directory)
+        db.flush()
+        return directory.id
 
 
 def running_as_root() -> bool:

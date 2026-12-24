@@ -79,7 +79,9 @@ test('turns the notifications of this browser on, chooses what they tell, and tu
   const answer = await registered
   expect(answer.status()).toBe(200)
   expect(answer.request().postDataJSON()).toEqual({ endpoint, keys: PUSH_KEYS, locale: 'en' })
-  expect(await answer.json()).toEqual({ manual_scans: true, scheduled_scans: false, failed_scans: true, capacity: true })
+  expect(await answer.json()).toEqual({
+    manual_scans: true, scheduled_scans: false, failed_scans: true, capacity: true, forecast_lead_days: 0,
+  })
   await expect(device).toBeChecked()
   const worker = await page.evaluate(async () => (await navigator.serviceWorker.ready).active?.scriptURL)
   expect(worker).toMatch(/\/sw\.js$/)
@@ -93,13 +95,27 @@ test('turns the notifications of this browser on, chooses what they tell, and tu
   expect((await chosen).request().postDataJSON()).toEqual({ endpoint, scheduled_scans: true })
   await expect(choices.getByRole('switch', { name: SCHEDULED })).toBeChecked()
 
+  const leadTime = (days: number) => page.waitForResponse(response =>
+    response.url().endsWith('/api/push/subscription') && response.request().method() === 'PATCH'
+    && response.request().postDataJSON().forecast_lead_days === days)
+  const enabled = leadTime(7)
+  await choices.getByText('A volume is forecast to reach its next limit', { exact: true }).click()
+  expect((await enabled).ok()).toBe(true)
+  const days = choices.getByRole('spinbutton', { name: 'Days of advance notice' })
+  const changed = leadTime(21)
+  await days.fill('21')
+  await days.press('Enter')
+  expect((await changed).ok()).toBe(true)
+  await expectAccessible(page)
+
   // Each opening registers this browser again, and its choices are kept.
   const again = registration()
   await page.reload()
-  expect(await (await again).json()).toMatchObject({ scheduled_scans: true })
+  expect(await (await again).json()).toMatchObject({ scheduled_scans: true, forecast_lead_days: 21 })
   dialog = page.getByRole('dialog', { name: 'Settings' })
   choices = dialog.getByRole('group', { name: 'Notify me when' })
   await expect(choices.getByRole('switch', { name: SCHEDULED })).toBeChecked()
+  await expect(choices.getByRole('spinbutton', { name: 'Days of advance notice' })).toHaveValue('21')
 
   const removed = page.waitForResponse(response => response.url().endsWith('/api/push/unsubscribe'))
   await dialog.getByText(DEVICE, { exact: true }).click()

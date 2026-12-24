@@ -33,6 +33,7 @@ class Capacity:
     used: int
     free: int
     device: str
+    filesystem_id: str | None = None
 
 
 def measure(path: Path) -> Capacity:
@@ -41,7 +42,14 @@ def measure(path: Path) -> Capacity:
     used = (stats.f_blocks - stats.f_bfree) * stats.f_frsize
     # Space available to unprivileged users, as df reports it (excludes reserved blocks).
     free = stats.f_bavail * stats.f_frsize
-    return Capacity(total, used, free, str(os.stat(path).st_dev))
+    filesystem_id = getattr(stats, "f_fsid", None)
+    return Capacity(
+        total,
+        used,
+        free,
+        str(os.stat(path).st_dev),
+        str(filesystem_id) if filesystem_id is not None else None,
+    )
 
 
 def measure_folder(path: str, scan_root: Path, directory_id: int | None = None) -> Capacity | None:
@@ -79,6 +87,7 @@ def store(db: Session, directory_id: int, capacity: Capacity) -> CapacitySample:
         used=capacity.used,
         free=capacity.free,
         device=capacity.device,
+        filesystem_id=capacity.filesystem_id,
     )
     db.add(row)
     db.flush()

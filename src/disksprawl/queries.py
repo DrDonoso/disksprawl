@@ -1,10 +1,13 @@
 """Read models of the API: directory summaries, live progress, folder trees and changes."""
 
+from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
+from . import forecast, settings_store
 from .capacity import percent
 from .db import CapacitySample, Directory, PathNode, Scan, utcnow
 from .errors import AppError
@@ -95,9 +98,74 @@ def active_progress(db: Session, scanner: Scanner) -> list[ProgressOut]:
 
 
 def latest_capacity(db: Session) -> dict[int, CapacitySample]:
-    latest_ids = select(func.max(CapacitySample.id)).group_by(CapacitySample.directory_id)
-    samples = db.scalars(select(CapacitySample).where(CapacitySample.id.in_(latest_ids))).all()
+    """One lookup in the directory/time index per directory, in menu order."""
+    latest_id = (
+        select(CapacitySample.id)
+        .where(CapacitySample.directory_id == Directory.id)
+        .order_by(CapacitySample.measured_at.desc(), CapacitySample.id.desc())
+        .limit(1)
+        .correlate(Directory)
+        .scalar_subquery()
+    )
+    samples = db.scalars(
+        select(CapacitySample)
+        .select_from(Directory)
+        .join(CapacitySample, CapacitySample.id == latest_id)
+        .order_by(Directory.position, Directory.id)
+    )
     return {sample.directory_id: sample for sample in samples}
+
+
+@dataclass
+class Volume:
+    latest: CapacitySample
+    directories: list[int]
+
+
+def volumes(samples: dict[int, CapacitySample]) -> dict[str, Volume]:
+    """Directories on one device share its freshest measurement, never a sum of sizes."""
+    found: dict[str, Volume] = {}
+    for directory_id, sample in samples.items():
+        volume = found.get(sample.device)
+        if volume is None:
+            found[sample.device] = Volume(sample, [directory_id])
+            continue
+        volume.directories.append(directory_id)
+        latest = volume.latest
+        if (sample.measured_at, sample.id) > (latest.measured_at, latest.id):
+            volume.latest = sample
+    return found
+
+
+def forecast_samples(db: Session, volume: Volume) -> Sequence[CapacitySample]:
+    """Keep the last reading of each identity per UTC day, including a same-day resize back."""
+    sample = CapacitySample
+    newest = (sample.measured_at.desc(), sample.id.desc())
+    end = volume.latest.measured_at
+    ranked = (
+        select(
+            sample.id,
+            func.row_number()
+            .over(
+                partition_by=(
+                    func.date(sample.measured_at), sample.device, sample.filesystem_id, sample.total
+                ),
+                order_by=newest,
+            )
+            .label("rank"),
+        )
+        .where(
+            sample.directory_id.in_(volume.directories),
+            sample.measured_at.between(end - forecast.WINDOW, end),
+        )
+        .subquery()
+    )
+    return db.scalars(
+        select(sample)
+        .join(ranked, ranked.c.id == sample.id)
+        .where(ranked.c.rank == 1)
+        .order_by(*newest)
+    ).all()
 
 
 def summaries(
@@ -120,9 +188,7 @@ def summaries(
     last_finished = _latest_scans(db, ids, ("completed", "failed", "cancelled", "interrupted"))
     progress = {item.directory_id: item for item in active_progress(db, scanner)}
     samples = latest_capacity(db)
-    devices: dict[str, list[int]] = {}
-    for sample in samples.values():
-        devices.setdefault(sample.device, []).append(sample.directory_id)
+    devices = volumes(samples)
     result = []
     for directory in directories:
         completed = last_completed.get(directory.id)
@@ -139,7 +205,7 @@ def summaries(
                 measured_at=latest.measured_at,
                 shared_with=[
                     DirectoryRef(id=other, name=names[other])
-                    for other in devices.get(latest.device, [])
+                    for other in devices[latest.device].directories
                     if other != directory.id and other in names
                 ],
             )
@@ -423,20 +489,36 @@ def scans(db: Session, directory_id: int, days: int | None, limit: int) -> list[
     return [ScanOut.model_validate(scan) for scan in rows]
 
 
+def _chart_samples(db: Session, directory_id: int, since: datetime) -> Sequence[CapacitySample]:
+    # A year at one-minute intervals exceeds half a million rows. Thin in SQLite before
+    # loading objects, keeping the first and last points on every refresh.
+    order = (CapacitySample.measured_at, CapacitySample.id)
+    ranked = (
+        select(
+            CapacitySample.id,
+            func.row_number().over(order_by=order).label("position"),
+            func.count().over().label("size"),
+        )
+        .where(CapacitySample.directory_id == directory_id, CapacitySample.measured_at >= since)
+        .subquery()
+    )
+    step = (ranked.c.size + MAX_CAPACITY_POINTS - 1) // MAX_CAPACITY_POINTS
+    return db.scalars(
+        select(CapacitySample)
+        .join(ranked, ranked.c.id == CapacitySample.id)
+        .where(((ranked.c.position - 1) % step == 0) | (ranked.c.position == ranked.c.size))
+        .order_by(*order)
+    ).all()
+
+
 def capacity_history(db: Session, directory_id: int, days: int) -> CapacityHistoryOut:
     get_directory(db, directory_id)
-    since = utcnow() - timedelta(days=days)
-    samples = db.scalars(
-        select(CapacitySample)
-        .where(CapacitySample.directory_id == directory_id, CapacitySample.measured_at >= since)
-        .order_by(CapacitySample.measured_at)
-    ).all()
-    # Evenly thinned to a few hundred points: enough for a chart, light on the browser.
-    step = max(1, -(-len(samples) // MAX_CAPACITY_POINTS))
-    chosen = list(samples[::step])
-    if samples and chosen[-1] is not samples[-1]:
-        chosen.append(samples[-1])
+    now = utcnow()
+    latest = latest_capacity(db)
+    current = latest.get(directory_id)
+    readings = forecast_samples(db, volumes(latest)[current.device]) if current else []
     return CapacityHistoryOut(
+        forecast=forecast.estimate(readings, settings_store.load(db), now),
         points=[
             CapacityPointOut(
                 measured_at=sample.measured_at,
@@ -445,6 +527,6 @@ def capacity_history(db: Session, directory_id: int, days: int) -> CapacityHisto
                 free=sample.free,
                 percent=percent(sample.used, sample.free),
             )
-            for sample in chosen
-        ]
+            for sample in _chart_samples(db, directory_id, now - timedelta(days=days))
+        ],
     )

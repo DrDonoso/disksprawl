@@ -2,12 +2,14 @@ import { useState, type ReactNode } from 'react'
 import { ToggleButton, ToggleButtonGroup } from 'react-aria-components'
 import { errorMessage } from '../api/client'
 import { useCapacityHistory, useDownloadLog, useScans } from '../api/hooks'
-import type { ScanOut, SettingsOut } from '../api/schema.gen'
+import type { CapacityForecastOut, ForecastTargetOut, ScanOut, SettingsOut } from '../api/schema.gen'
 import { useI18n } from '../i18n'
 import { formatBytes, formatDateTime, formatDelta, formatDuration, formatPercent } from '../lib/format'
 import { comparable } from '../lib/blocks'
+import { useNow } from '../lib/hooks'
 import { failureReason } from '../lib/messages'
 import { Icon } from './Icon'
+import { InfoTip } from './InfoTip'
 import { LineChart, type Point } from './LineChart'
 import { Notice } from './ui'
 import styles from './History.module.css'
@@ -49,6 +51,48 @@ function ChartState({ query, empty, children }: {
     {query.isPending ? t('shell.loading') : empty}
   </p>
   return children
+}
+
+function VolumeForecast({ forecast }: { forecast: CapacityForecastOut }) {
+  const { t, locale } = useI18n()
+  const now = useNow()
+  const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' })
+  const { observed_from: start, observed_until: end, growth_bytes_per_day: growth } = forecast
+  const status = forecast.stale_at && Date.parse(forecast.stale_at) <= now ? 'stale' : forecast.status
+  const levels = { warning: t('cards.level.warn'), critical: t('cards.level.critical'), full: t('history.forecast.full') }
+
+  function prediction(target: ForecastTargetOut) {
+    if (target.status === 'reached') return t('history.forecast.reached')
+    if (status !== 'steady') return t('history.forecast.unavailable')
+    if (target.status === 'too_far') return t('history.forecast.tooFar')
+    const when = target.estimated_at
+    if (!when || Date.parse(when) <= now) return t('history.forecast.awaiting')
+    return <>
+      <strong>{t('history.forecast.remaining', { duration: formatDuration((Date.parse(when) - now) / 1000) })}</strong>
+      <time className="muted" dateTime={when}>{date.format(new Date(when))}</time>
+    </>
+  }
+
+  return <section className={styles.forecast} aria-labelledby="volume-forecast">
+    <div className={styles.head}>
+      <div className={styles.forecastTitle}>
+        <h3 id="volume-forecast">{t('history.forecast.title')}</h3>
+        <InfoTip label={t('history.forecast.method')}>{t('history.forecast.help')}</InfoTip>
+      </div>
+      {growth !== null && <strong className="small">{t('history.forecast.growth', { value: formatDelta(growth) })}</strong>}
+    </div>
+    {start && end && <p className="small muted">{start === end
+      ? t('history.forecast.last', { date: formatDateTime(end) })
+      : t('history.forecast.observed', { period: date.formatRange(new Date(start), new Date(end)), count: forecast.daily_readings })}
+    </p>}
+    {(status === 'steady' || forecast.targets.some(target => target.status === 'reached')) && <dl>
+      {forecast.targets.map(target => <div key={target.level}>
+        <dt>{levels[target.level]} · {formatPercent(target.percent / 100)}</dt>
+        <dd>{prediction(target)}</dd>
+      </div>)}
+    </dl>}
+    <p className="small muted">{t(`history.forecast.status.${status}`)}</p>
+  </section>
 }
 
 /**
@@ -139,6 +183,7 @@ export function History({ directoryId, settings, shown, onOpen }: {
             </div>}
           </ChartState>
         </figure>
+        {capacity.data && !capacity.error && <VolumeForecast forecast={capacity.data.forecast} />}
       </div>
       {items.length > 0 && <div className={styles.tableWrap}>
         <div className={styles.head}>

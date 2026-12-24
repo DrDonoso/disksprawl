@@ -35,9 +35,10 @@ export interface Model {
 
 export interface Volume {
   total: number
-  /** Data on the volume outside every directory, growing slowly. */
+  /** Base use and daily growth, before adding any modeled folders. */
   base: number
   growth: number
+  includeFolders: boolean
 }
 
 export interface Entry {
@@ -258,10 +259,12 @@ export function genericModel(path: string, now: number, volume: string): Model {
   return { leaves, volume, seconds: 600, unreadable: [] }
 }
 
+const TANK_SIZE = 9 * 1024 * GiB
 export const VOLUMES: Readonly<Record<string, Volume>> = {
-  tank: { total: 10 * 1000 ** 4, base: 2.3 * 1000 ** 4, growth: 0.6 * GiB },
-  vault: { total: 6 * 1000 ** 4, base: 0.22 * 1000 ** 4, growth: 0.1 * GiB },
-  ssd: { total: 1 * 1000 ** 4, base: 0.38 * 1000 ** 4, growth: 0.2 * GiB },
+  // A steady volume reading even as individual directories grow and shrink.
+  tank: { total: TANK_SIZE, base: 0.84 * TANK_SIZE, growth: 8.4 * GiB, includeFolders: false },
+  vault: { total: 6 * 1000 ** 4, base: 0.22 * 1000 ** 4, growth: 0.1 * GiB, includeFolders: true },
+  ssd: { total: 1 * 1000 ** 4, base: 0.38 * 1000 ** 4, growth: 0.2 * GiB, includeFolders: true },
 }
 
 /** Extra folders of the demo's /data, outside the four directories. */

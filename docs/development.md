@@ -41,6 +41,7 @@ src/disksprawl/          FastAPI application
   scan_logs.py           the log file of each scan, and its expiry
   scheduler.py, cron.py  schedules (APScheduler) and cron expressions
   capacity.py, paths.py  volume capacity (statvfs) and the /data boundary
+  forecast.py            volume usage estimates for history and advance notifications
   notifications.py       notifications: what each device is told, queued and sent in rounds
   webpush.py             Web Push: encryption, VAPID signature, the push services
   security.py, auth.py   host and origin checks, headers, optional password

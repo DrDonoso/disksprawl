@@ -4,14 +4,14 @@ when push services say so."""
 
 import sqlite3
 import time
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
 from alembic import command
 from alembic.config import Config
-from conftest import OPTIONS, WRITE, add_directory, scan, write_tree
+from conftest import OPTIONS, WRITE, add_directory, new_directory, scan, write_tree
 from fastapi.testclient import TestClient
 from push_helpers import Browser, PushService
 from pydantic import SecretStr
@@ -22,7 +22,6 @@ from disksprawl.app import create_app
 from disksprawl.config import Settings
 from disksprawl.db import (
     CapacitySample,
-    Directory,
     PushMessage,
     PushSubscription,
     Scan,
@@ -45,7 +44,7 @@ SCANS_ONLY = {"capacity": False}
 CAPACITY_ONLY = {"manual_scans": False, "failed_scans": False}
 
 
-def register(client: TestClient, browser: Browser, **choices: bool) -> dict[str, Any]:
+def register(client: TestClient, browser: Browser, **choices: bool | int) -> dict[str, Any]:
     """Turns notifications on for `browser`, as the interface does, then makes its choices."""
     response = client.put("/api/push/subscription", json=browser.subscription(), headers=WRITE)
     assert response.status_code == 200, response.text
@@ -64,20 +63,6 @@ def tick(client: TestClient, minutes: float = 0) -> None:
 
 def sessions(client: TestClient) -> Any:
     return client.app.state.sessions  # type: ignore[attr-defined]
-
-
-def new_directory(client: TestClient, name: str) -> int:
-    """A directory stored without measuring its volume (tests choose what it measures)."""
-    with transaction(sessions(client)) as db:
-        position = (db.scalar(select(func.max(Directory.position))) or 0) + 1
-        directory = Directory(
-            name=name, path=f"/data/{name.lower()}", enabled=True, position=position, cron=None,
-            engine="native", threads=1, pace="max", low_priority=False, measure="apparent",
-            one_filesystem=True, excludes=[],
-        )
-        db.add(directory)
-        db.flush()
-        return directory.id
 
 
 def finished(
@@ -104,12 +89,14 @@ def finished(
         return row.id
 
 
-def measure(client: TestClient, directory: int, percent: float, device: str) -> None:
+def measure(client: TestClient, directory: int, percent: float, device: str,
+            at: datetime | None = None, filesystem_id: str | None = None) -> None:
     """A capacity sample of a 100 GiB volume used at `percent`."""
     used = int(100 * GIB * percent / 100)
     with transaction(sessions(client)) as db:
-        db.add(CapacitySample(directory_id=directory, measured_at=utcnow(), total=100 * GIB,
-                              used=used, free=100 * GIB - used, device=device))
+        db.add(CapacitySample(directory_id=directory, measured_at=at or utcnow(), total=100 * GIB,
+                              used=used, free=100 * GIB - used, device=device,
+                              filesystem_id=filesystem_id))
 
 
 def told(service: PushService, browser: Browser) -> list[tuple[str, str]]:
@@ -126,10 +113,10 @@ def test_a_device_registers_and_chooses_what_it_is_told(client: TestClient) -> N
     assert webpush.browser_key(key)
     browser = Browser()
     defaults = {"manual_scans": True, "scheduled_scans": False, "failed_scans": True,
-                "capacity": True}
+                "capacity": True, "forecast_lead_days": 0}
     assert register(client, browser) == defaults
-    chosen = register(client, browser, scheduled_scans=True, capacity=False)
-    assert chosen == {**defaults, "scheduled_scans": True, "capacity": False}
+    chosen = register(client, browser, scheduled_scans=True, capacity=False, forecast_lead_days=365)
+    assert chosen == {**defaults, "scheduled_scans": True, "capacity": False, "forecast_lead_days": 365}
     # Each opening registers it again (in Spanish now): its choices stay.
     browser.locale = "es"
     assert register(client, browser) == chosen
@@ -142,6 +129,19 @@ def test_a_device_registers_and_chooses_what_it_is_told(client: TestClient) -> N
     answer = client.patch("/api/push/subscription",
                           json={"endpoint": browser.endpoint, "capacity": True}, headers=WRITE)
     assert (answer.status_code, answer.json()) == (404, {"code": "push_subscription_not_found"})
+
+
+def test_forecast_lead_is_a_whole_number_of_days_per_device(client: TestClient) -> None:
+    browser = Browser()
+    chosen = register(client, browser, forecast_lead_days=1)
+    for value in (-1, 366, 1.5, True, "7"):
+        response = client.patch("/api/push/subscription", headers=WRITE,
+                                json={"endpoint": browser.endpoint, "forecast_lead_days": value})
+        assert response.status_code == 422
+    response = client.patch("/api/push/subscription", headers=WRITE,
+                            json={"endpoint": browser.endpoint, "forecast_lead_days": None})
+    assert response.json() == chosen
+    assert register(client, browser, forecast_lead_days=0)["capacity"] is True
 
 
 def test_registrations_are_checked(client: TestClient) -> None:
@@ -445,6 +445,117 @@ def test_volumes_reaching_a_threshold_are_told_once(client: TestClient,
     assert told(push_service, spanish)[before:] == [
         ("Volumen casi lleno", "Media e Imágenes: 81\u00a0% usado, 19\u00a0GiB libres.")
     ]
+
+
+def growing_volume(client: TestClient, percent: int, now: datetime) -> int:
+    media = new_directory(client, "Media")
+    with transaction(sessions(client)) as db:
+        for age in range(10, -1, -1):
+            used = (percent - age) * GIB
+            db.add(CapacitySample(directory_id=media, measured_at=now - timedelta(days=age),
+                                  device="shared", total=100 * GIB, used=used, free=100 * GIB - used))
+    return media
+
+
+def test_each_device_gets_one_advance_notice_per_shared_volume_window(
+    client: TestClient, settings: Settings, push_service: PushService,
+) -> None:
+    now = datetime(2026, 3, 1, 12, tzinfo=UTC)
+    media = growing_volume(client, 75, now)
+    photos = new_directory(client, "Photos")
+    measure(client, photos, 75, "shared", now)
+    english = Browser()
+    spanish = Browser(endpoint="https://web.push.apple.com/phone", locale="es")
+    off = Browser(endpoint="https://web.push.apple.com/off")
+    register(client, english, forecast_lead_days=5)
+    register(client, spanish, forecast_lead_days=4, capacity=False)
+    register(client, off)
+    notifier = Notifier(sessions(client), settings)
+    notifier.tick(now)
+    assert told(push_service, english) == [
+        ("Volume forecast: warning threshold",
+         "Media and Photos: at this rate, the volume could reach 80% in about 5 days.")
+    ]
+    assert push_service.notifications(english)[0]["navigate"].endswith(f"/directories/{media}#history")
+    assert told(push_service, spanish) == []
+
+    # A restart, a stale reading and the next sample inside the same window do not re-arm it.
+    notifier = Notifier(sessions(client), settings)
+    notifier.tick(now)
+    notifier.tick(now + timedelta(hours=1))
+    later = now + timedelta(hours=2)
+    measure(client, media, 75.1, "shared", later, filesystem_id="first-known-id")
+    notifier.tick(later)
+    assert len(told(push_service, english)) == 1
+    assert told(push_service, spanish) == []
+
+    # The projected crossing moves outside both windows, then back within both.
+    measure(client, photos, 74.5, "shared", later + timedelta(minutes=5))
+    notifier.tick(later + timedelta(minutes=5))
+    tomorrow = now + timedelta(days=1)
+    measure(client, media, 76, "shared", tomorrow)
+    notifier.tick(tomorrow)
+    notifier.tick(tomorrow)
+    assert len(told(push_service, english)) == 2
+    assert told(push_service, spanish) == [
+        ("Previsión del volumen: umbral de aviso",
+         "Media y Photos: a este ritmo, el volumen podría llegar al 80\u00a0% en aproximadamente 4 días.")
+    ]
+    assert told(push_service, off) == []
+
+
+def test_forecast_advances_to_the_next_limit_without_replacing_actual_alerts(
+    client: TestClient, settings: Settings, push_service: PushService,
+) -> None:
+    now = datetime(2026, 3, 1, 12, tzinfo=UTC)
+    media = growing_volume(client, 79, now)
+    browser = Browser()
+    register(client, browser, forecast_lead_days=10)
+    notifier = Notifier(sessions(client), settings)
+    notifier.tick(now)
+    for day in range(1, 12):
+        moment = now + timedelta(days=day)
+        measure(client, media, 79 + day, "shared", moment)
+        notifier.tick(moment)
+    notices = push_service.notifications(browser)
+    projected = [n for n in notices if n["tag"].startswith("forecast-")]
+    assert [n["title"] for n in projected] == [
+        "Volume forecast: warning threshold", "Volume forecast: critical threshold",
+        "Volume forecast: out of space",
+    ]
+    assert ["100%" in n["body"] for n in projected] == [False, False, True]
+    assert [n["title"] for n in notices if n["tag"].startswith("volume-")] == [
+        "Volume nearly full", "Volume almost out of space",
+    ]
+
+
+def test_preferences_and_thresholds_cancel_obsolete_forecast_retries(
+    client: TestClient, settings: Settings, push_service: PushService,
+) -> None:
+    now = datetime(2026, 3, 1, 12, tzinfo=UTC)
+    growing_volume(client, 84, now)
+    browser = Browser()
+    register(client, browser, forecast_lead_days=7, capacity=False)
+    notifier = Notifier(sessions(client), settings)
+    push_service.status = 503
+    notifier.tick(now)
+    assert count(client, PushMessage) == 1
+    limits = client.get("/api/settings").json()
+    del limits["timezone"]
+    assert client.put("/api/settings", headers=WRITE, json={**limits, "critical_percent": 100}).is_success
+    notifier.tick(now + timedelta(minutes=3))
+    assert len(push_service.requests) == 1
+    assert count(client, PushMessage) == 0
+
+    # At 100%, critical and full coincide. Only one of them is next.
+    register(client, browser, forecast_lead_days=20)
+    notifier.tick(now + timedelta(minutes=4))
+    assert count(client, PushMessage) == 1
+    assert "100%" in told(push_service, browser)[-1][1]
+    register(client, browser, forecast_lead_days=0)
+    notifier.tick(now + timedelta(minutes=8))
+    assert len(push_service.requests) == 2
+    assert count(client, PushMessage) == 0
 
 
 @pytest.mark.parametrize(

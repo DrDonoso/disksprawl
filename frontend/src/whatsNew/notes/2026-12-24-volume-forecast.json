@@ -1,0 +1,11 @@
+{
+  "kind": "new",
+  "en": {
+    "title": "See when a volume could run out of space",
+    "body": "History shows daily growth and estimates when a volume will reach warning, critical and full. If the readings are unreliable, it explains why. In Notifications, each device can ask for advance notice of the next limit."
+  },
+  "es": {
+    "title": "Consulta cuándo podría llenarse un volumen",
+    "body": "El historial muestra el crecimiento diario y estima cuándo se alcanzarán los umbrales de aviso y crítico y cuándo se llenará el volumen. Si las mediciones no son fiables, explica por qué. En Notificaciones puedes pedir un aviso anticipado para cada dispositivo."
+  }
+}

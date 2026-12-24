@@ -1,11 +1,12 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import type { DemoStore } from '../demo/store'
 import { I18nRoot } from '../i18n'
 import { formatBytes, formatDateTime, formatDelta, formatPercent } from '../lib/format'
 import { DirectoryPage } from './DirectoryPage'
+import { GeneralSettings } from './GeneralSettings'
 import { LineChart, type Point } from './LineChart'
 import { NOW } from '../test/clock'
 import { renderWithProviders, resetApi, server } from '../test/render'
@@ -98,6 +99,44 @@ describe('scan logs', () => {
 })
 
 describe('comparison and history', () => {
+  test('volume estimates are separate from readings and refresh when a threshold changes', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<><GeneralSettings /><DirectoryPage /></>, { route: '/directories/1', path: '/directories/:id' })
+    const forecast = await screen.findByRole('region', { name: 'Volume forecast' })
+    expect(forecast).toHaveTextContent('Net growth: +8.4 GiB per day')
+    expect(forecast).toHaveTextContent(/16 Oct.*15 Nov 2026/)
+    expect(forecast).toHaveTextContent(/Warning · 80%Already reached/)
+    expect(forecast).toHaveTextContent(/Critical · 90%In about 66 days/)
+    expect(forecast).toHaveTextContent(/Full · 100%In about 176 days/)
+    expect(forecast.querySelectorAll('time')).toHaveLength(2)
+    expect(within(forecast).queryByRole('slider')).not.toBeInTheDocument()
+
+    const warning = await screen.findByLabelText('Warning threshold (%)')
+    await user.clear(warning)
+    await user.type(warning, '85')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(forecast).toHaveTextContent(/Warning · 85%In about 11 days/))
+    expect(forecast.querySelectorAll('time')).toHaveLength(3)
+  })
+
+  test('an open forecast ages out and refreshes on a reading from another directory on the volume', async () => {
+    const { client } = media()
+    const items = demo.list()
+    client.setQueryData(['directories'], { items })
+    const forecast = await screen.findByRole('region', { name: 'Volume forecast' })
+    expect(forecast.querySelectorAll('time')).toHaveLength(2)
+    vi.setSystemTime(NOW + 3600_000)
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Issues only' }))
+    expect(forecast).toHaveTextContent('The last reading is out of date.')
+    expect(forecast.querySelectorAll('time')).toHaveLength(0)
+    expect(within(forecast).getAllByText('Already reached')).toHaveLength(1)
+
+    act(() => {
+      client.setQueryData(['directories'], { items: items.map(item => item.directory.id === 2 ? demo.summary(2) : item) })
+    })
+    await waitFor(() => expect(forecast.querySelectorAll('time')).toHaveLength(2))
+  })
+
   test('the end-of-period percentage uses the final size even if a folder shrank, and the reference survives a view change', async () => {
     const user = userEvent.setup()
     const scans = demo.scanList(1, null, 30)
@@ -122,6 +161,7 @@ describe('comparison and history', () => {
     media()
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('Unexpected server error')
+    expect(screen.queryByRole('region', { name: 'Volume forecast' })).not.toBeInTheDocument()
     await user.click(within(alert).getByRole('button', { name: 'Try again' }))
     expect(await screen.findByRole('slider', { name: /Volume used/ })).toBeVisible()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()

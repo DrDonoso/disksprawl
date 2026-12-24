@@ -4,7 +4,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, TypedDict
 
 from sqlalchemy import (
     JSON,
@@ -174,6 +174,8 @@ class CapacitySample(Base):
     free: Mapped[int]
     # Identifies the volume (st_dev), to tell which directories share one.
     device: Mapped[str] = mapped_column(String(40))
+    # A device number can be reused. Older samples and some mounts lack a filesystem ID.
+    filesystem_id: Mapped[str | None] = mapped_column(String(40))
 
 
 class Setting(Base):
@@ -190,6 +192,11 @@ class AuthSession(Base):
     token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     expires_at: Mapped[datetime]
+
+
+class ForecastWindow(TypedDict):
+    percent: int
+    filesystem_id: str | None
 
 
 class PushSubscription(Base):
@@ -217,6 +224,11 @@ class PushSubscription(Base):
     # The level of each volume (by device id) this browser was last told about: "warning" or
     # "critical". A volume that is not listed is below the warning threshold.
     capacity_levels: Mapped[dict[str, str]] = mapped_column(JSON, default=dict)
+    forecast_lead_days: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # The next limit already announced inside this device's lead window, by volume.
+    forecast_windows: Mapped[dict[str, ForecastWindow]] = mapped_column(
+        JSON, default=dict, server_default="{}"
+    )
     # Notifications its push service refused in a row.
     failures: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
@@ -237,7 +249,7 @@ class PushMessage(Base):
     subscription_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("push_subscriptions.id", ondelete="CASCADE")
     )
-    # scan_completed, scan_failed or capacity.
+    # scan_completed, scan_failed, capacity or forecast.
     kind: Mapped[str] = mapped_column(String(20))
     scan_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("scans.id", ondelete="CASCADE")

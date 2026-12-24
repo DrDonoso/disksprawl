@@ -59,10 +59,19 @@ export const useScans = (id: number, days: number) => useQuery({
   queryFn: () => api<ScanListOut>(`/directories/${id}/scans${query({ days })}`),
 })
 
-export const useCapacityHistory = (id: number, days: number) => useQuery({
-  queryKey: ['capacity', id, days],
-  queryFn: () => api<CapacityHistoryOut>(`/directories/${id}/capacity${query({ days })}`),
-})
+export function useCapacityHistory(id: number, days: number) {
+  // Observe the menu's existing poll. A scan of a different directory on this volume can
+  // provide its newest reading; don't poll a whole year of chart data to find out.
+  const measured = useDirectories(false).data?.items.reduce((latest, { directory, capacity }) => {
+    if (!capacity || (directory.id !== id && !capacity.shared_with.some(other => other.id === id))) return latest
+    return Math.max(latest, Date.parse(capacity.measured_at))
+  }, 0)
+  return useQuery({
+    queryKey: ['capacity', id, days, measured],
+    queryFn: () => api<CapacityHistoryOut>(`/directories/${id}/capacity${query({ days })}`),
+    placeholderData: (previous, query) => query?.queryKey[1] === id && query.queryKey[2] === days ? previous : undefined,
+  })
+}
 
 export const useEngines = () => useQuery({ queryKey: ['engines'], queryFn: () => api<EngineListOut>('/engines'), staleTime: 60_000 })
 
@@ -152,6 +161,9 @@ export function useSaveSettings() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: (body: SettingsIn) => api<SettingsOut>('/settings', 'PUT', body),
-    onSuccess: result => client.setQueryData(['settings'], result),
+    onSuccess: result => {
+      client.setQueryData(['settings'], result)
+      return client.invalidateQueries({ queryKey: ['capacity'] })
+    },
   })
 }

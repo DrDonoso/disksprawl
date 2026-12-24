@@ -21,12 +21,17 @@ def test_the_migrations_create_exactly_the_models(tmp_path: Path) -> None:
     assert differences == []
 
 
-def test_the_scan_logs_migration_goes_back(tmp_path: Path) -> None:
-    path = tmp_path / "disksprawl.db"
+def migration_config(path: Path) -> Config:
     config = Config()
     config.set_main_option("script_location", "disksprawl:migrations")
     config.set_main_option("sqlalchemy.url", f"sqlite:///{path}")
     config.attributes["configure_logger"] = False
+    return config
+
+
+def test_the_scan_logs_migration_goes_back(tmp_path: Path) -> None:
+    path = tmp_path / "disksprawl.db"
+    config = migration_config(path)
 
     def columns() -> set[str]:
         with sqlite3.connect(path) as connection:
@@ -38,3 +43,34 @@ def test_the_scan_logs_migration_goes_back(tmp_path: Path) -> None:
     assert "log_file" not in columns() and "notified" in columns()
     command.upgrade(config, "head")
     assert "log_file" in columns()
+
+
+def test_forecasts_are_opt_in_and_downgrade_keeps_other_messages(tmp_path: Path) -> None:
+    path = tmp_path / "disksprawl.db"
+    config = migration_config(path)
+    command.upgrade(config, "0004")
+    with sqlite3.connect(path) as db:
+        db.execute(
+            "INSERT INTO push_subscriptions (endpoint, p256dh, auth, origin, locale, "
+            "notify_manual_scans, notify_scheduled_scans, notify_failed_scans, notify_capacity, "
+            "capacity_levels, failures, created_at, updated_at) "
+            "VALUES ('example', '', '', '', 'es', 1, 0, 1, 0, '{}', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+        )
+        db.execute(
+            "INSERT INTO push_messages (subscription_id, kind, created_at) "
+            "VALUES (1, 'capacity', CURRENT_TIMESTAMP)"
+        )
+    command.upgrade(config, "head")
+    with sqlite3.connect(path) as db:
+        assert db.execute(
+            "SELECT notify_capacity, forecast_lead_days, forecast_windows FROM push_subscriptions"
+        ).fetchone() == (0, 0, "{}")
+        db.execute(
+            "INSERT INTO push_messages (subscription_id, kind, created_at) "
+            "VALUES (1, 'forecast', CURRENT_TIMESTAMP)"
+        )
+    command.downgrade(config, "0004")
+    with sqlite3.connect(path) as db:
+        assert db.execute("SELECT kind FROM push_messages").fetchall() == [("capacity",)]
+        assert db.execute("SELECT locale, notify_capacity FROM push_subscriptions").fetchone() == ("es", 0)
+        assert "filesystem_id" not in {r[1] for r in db.execute("PRAGMA table_info(capacity_samples)")}

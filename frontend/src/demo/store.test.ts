@@ -41,6 +41,21 @@ describe('the synthetic data', () => {
     expect(list[0].capacity?.shared_with.map(other => other.name)).toEqual(['Photos'])
   })
 
+  test('shared volume estimates follow settings, not the chart range or individual scans', () => {
+    const { demo } = store()
+    const { forecast } = demo.capacityHistory(1, 30)
+    expect(forecast).toEqual(demo.capacityHistory(2, 365).forecast)
+    expect(forecast.status).toBe('steady')
+    expect(forecast.targets[0].status).toBe('reached')
+    expect((Date.parse(forecast.targets[1].estimated_at ?? '') - NOW) / DAY).toBeCloseTo(65.83, 2)
+    expect((Date.parse(forecast.targets[2].estimated_at ?? '') - NOW) / DAY).toBeCloseTo(175.54, 2)
+    demo.saveSettings({ ...demo.settings, warn_percent: 85 })
+    expect(demo.capacityHistory(1, 90).forecast.targets[0].status).toBe('estimated')
+    const backups = demo.capacityHistory(3, 90).forecast
+    expect(backups.status).toBe('not_growing')
+    expect(backups.targets.map(target => target.status)).toEqual(['reached', 'reached', 'unavailable'])
+  })
+
   test('the latest scans keep their folders and the default comparison shows changes', () => {
     const { demo } = store()
     const tree = demo.tree(1, null, '')

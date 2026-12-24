@@ -90,6 +90,14 @@ for (const [language, messages] of [['en', en], ['es', es]] as [string, Texts][]
       await nav.getByRole('link', { name: new RegExp(`^${name}`) }).click()
       await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
       await expect(page.getByRole('heading', { name: messages.history.title })).toBeVisible()
+      const forecast = page.getByRole('region', { name: messages.history.forecast.title })
+      if (name === 'Media' || name === 'Photos') {
+        await expect(forecast).toContainText(messages.history.forecast.status.steady)
+        await expect(forecast.locator('time')).toHaveCount(2)
+      } else if (name === 'Backups') {
+        await expect(forecast).toContainText(messages.history.forecast.status.not_growing)
+        await expect(forecast.locator('time')).toHaveCount(0)
+      }
       await expectAccessible(page)
     }
     await expect(page.getByRole('main')).toContainText(messages.directory.attempt.failed.withData.split('{')[0].trim())
