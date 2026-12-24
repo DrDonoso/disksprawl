@@ -8,6 +8,14 @@
   padding-left: 48px;
 }
 
+.lead {
+  margin: 6px 0 0 48px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+
 .failed {
   display: flex;
   align-items: center;

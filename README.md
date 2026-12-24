@@ -96,14 +96,18 @@ and exactly which folders grew or shrank between two scans. It only ever reads y
   and the latest scans with their engine, duration and errors. A point of the size chart or the
   date of a scan opens that scan in the treemap. Inspect either chart with the pointer or
   slider, and filter the list to scans with issues.
+- **[Volume forecast](docs/configuration.md#volume-forecast)** below the charts: how fast the
+  volume is filling up and when it could reach warning, critical and full. If recent readings
+  don't support an estimate, History explains why. No scan or external service is needed.
 - **A log file of every scan**: its options, its progress every 10 seconds with the folder it was
   reading, every folder it could not read, how it ended and where its time went (with the Native
   engine, the folders that took longest), downloaded from the latest scans and kept 30 days (or as
   many as you choose) in the data volume.
 - **Notifications** on your phone or computer, even with DiskSprawl closed: when a scan finishes
   (with its size and how much it changed) or fails, and when a volume reaches the warning or the
-  critical threshold. Each browser or phone chooses which ones it gets. They need DiskSprawl opened
-  over HTTPS; on an iPhone or iPad, added to the Home Screen.
+  critical threshold. Each device can also ask for [advance notice](docs/configuration.md#notifications)
+  of the next limit. Notifications need DiskSprawl opened over HTTPS; on an iPhone or iPad, added
+  to the Home Screen.
 - The whole width of the window, from a phone to an ultrawide screen: on wide screens the treemap
   grows and its table and the latest scans move beside it.
 
@@ -122,8 +126,8 @@ and exactly which folders grew or shrank between two scans. It only ever reads y
 
 | Changes between scans | History |
 | :--: | :--: |
-| <img src="docs/screenshots/changes.png" alt="Changes in Media over a month: diverging bars, net change, final percentages and the biggest changes by path"> | <img src="docs/screenshots/history.png" alt="History of the Backups directory: size, volume thresholds and weekly scans with expandable results"> |
-| What grew (coral) and what shrank (teal) since an earlier scan. | Size and volume use over time, and every scan with its result. |
+| <img src="docs/screenshots/changes.png" alt="Changes in Media over a month: diverging bars, net change, final percentages and the biggest changes by path"> | <img src="docs/screenshots/history.png" alt="Media history: measured size and use, estimated dates for the critical threshold and full capacity, and recent scans"> |
+| What grew (coral) and what shrank (teal) since an earlier scan. | Actual readings, the volume forecast and the result of each scan. |
 
 | Scan settings, with their explanations | Adding a directory |
 | :--: | :--: |

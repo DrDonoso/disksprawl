@@ -25,7 +25,18 @@ export interface BrowseOut {
   root: string
 }
 
+export interface CapacityForecastOut {
+  daily_readings: number
+  growth_bytes_per_day: number | null
+  observed_from: string | null
+  observed_until: string | null
+  stale_at: string | null
+  status: 'steady' | 'insufficient' | 'stale' | 'not_growing' | 'variable' | 'invalid'
+  targets: ForecastTargetOut[]
+}
+
 export interface CapacityHistoryOut {
+  forecast: CapacityForecastOut
   points: CapacityPointOut[]
 }
 
@@ -140,6 +151,13 @@ export interface EngineOut {
   version: string | null
 }
 
+export interface ForecastTargetOut {
+  estimated_at: string | null
+  level: 'warning' | 'critical' | 'full'
+  percent: number
+  status: 'reached' | 'estimated' | 'unavailable' | 'awaiting_reading' | 'too_far'
+}
+
 export interface HTTPValidationError {
   detail: ValidationError[]
 }
@@ -195,6 +213,7 @@ export interface PushPreferencesIn {
   capacity?: boolean | null
   endpoint: string
   failed_scans?: boolean | null
+  forecast_lead_days?: number | null
   manual_scans?: boolean | null
   scheduled_scans?: boolean | null
 }
@@ -202,6 +221,7 @@ export interface PushPreferencesIn {
 export interface PushPreferencesOut {
   capacity: boolean
   failed_scans: boolean
+  forecast_lead_days: number
   manual_scans: boolean
   scheduled_scans: boolean
 }

@@ -12,8 +12,9 @@ import { IS_DEMO, base64UrlBytes, isAppleMobile, isStandalone, pushSupported, su
  */
 export type PushStatus = 'demo' | 'insecure' | 'install' | 'unsupported' | 'denied' | 'off' | 'on'
 
-/** What a device can choose to be told (src/disksprawl/notifications.py). */
-export type PushChoice = keyof PushPreferencesOut
+/** Each choice changes just one field of the subscription. */
+export type PushChoice = [key: Exclude<keyof PushPreferencesOut, 'forecast_lead_days'>, on: boolean]
+  | [key: 'forecast_lead_days', days: number]
 
 export interface PushValue {
   status: PushStatus
@@ -27,7 +28,7 @@ export interface PushValue {
   enable: () => Promise<boolean>
   disable: () => Promise<void>
   /** Saves one choice of this device (shown at once, put back when it cannot be saved). */
-  choose: (choice: PushChoice, on: boolean) => Promise<void>
+  choose: (...change: PushChoice) => Promise<void>
   retry: () => void
 }
 
@@ -204,22 +205,23 @@ export function PushProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const choose = useCallback(async (choice: PushChoice, on: boolean): Promise<void> => {
+  const choose = useCallback(async (...[choice, value]: PushChoice): Promise<void> => {
     const target = endpoint.current
-    if (target === null) return
+    if (target === null || !preferences) return
+    const previous = preferences[choice]
     const change = ++latest.current
-    setPreferences(current => current && { ...current, [choice]: on })
+    setPreferences(current => current && { ...current, [choice]: value })
     try {
-      const body: PushPreferencesIn = { endpoint: target, [choice]: on }
+      const body: PushPreferencesIn = { endpoint: target, [choice]: value }
       const saved = await api<PushPreferencesOut>('/push/subscription', 'PATCH', body)
       if (change === latest.current) setPreferences(saved)
     } catch (error) {
-      setPreferences(current => current && { ...current, [choice]: !on })
+      setPreferences(current => current?.[choice] === value ? { ...current, [choice]: previous } : current)
       // The server forgot this device (its push service said it was gone): register it again.
       if (error instanceof ApiError && error.code === 'push_subscription_not_found') setAttempt(value => value + 1)
       throw error
     }
-  }, [])
+  }, [preferences])
 
   const retry = useCallback(() => setAttempt(value => value + 1), [])
 

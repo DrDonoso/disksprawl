@@ -5,8 +5,9 @@
  */
 import { Cron } from 'croner'
 import type {
-  BrowseOut, CapacityHistoryOut, CapacityOut, CronPreviewOut, DiffChangeOut, DiffOut, DirectoryIn, DirectoryOut, DirectorySummaryOut,
-  EngineOut, ProgressOut, ScanOut, SettingsIn, SettingsOut, TreeOut, WhatsNewOut, WhatsNewSeenIn,
+  BrowseOut, CapacityForecastOut, CapacityHistoryOut, CapacityOut, CronPreviewOut, DiffChangeOut, DiffOut, DirectoryIn,
+  DirectoryOut, DirectorySummaryOut, EngineOut, ForecastTargetOut, ProgressOut, ScanOut, SettingsIn, SettingsOut,
+  TreeOut, WhatsNewOut, WhatsNewSeenIn,
 } from '../api/schema.gen'
 import {
   DAY, OTHER_FOLDERS, VOLUMES, allFolders, backupsModel, documentsModel, genericModel, leafSize, mediaModel, photosModel,
@@ -206,9 +207,11 @@ export class DemoStore {
   private volumeAt(volume: string, time: number): { total: number; used: number; free: number } {
     const spec = VOLUMES[volume] ?? VOLUMES.tank
     let used = spec.base + spec.growth * ((time - this.start) / DAY)
-    for (const { model } of this.directories) {
-      if (model.volume !== volume) continue
-      for (const leaf of model.leaves) used += leafSize(leaf, time)
+    if (spec.includeFolders) {
+      for (const { model } of this.directories) {
+        if (model.volume !== volume) continue
+        for (const leaf of model.leaves) used += leafSize(leaf, time)
+      }
     }
     used = Math.round(Math.min(used, spec.total * 0.995))
     return { total: spec.total, used, free: spec.total - used }
@@ -225,17 +228,50 @@ export class DemoStore {
     }
   }
 
+  /** Each demo volume has regular measurements. Use them, not the chart's selected period. */
+  private capacityForecast(volume: string, end: number): CapacityForecastOut {
+    const first = this.directories.filter(entry => entry.model.volume === volume)
+      .reduce((start, entry) => Math.min(start, Date.parse(entry.directory.created_at)), end)
+    const days = Math.min(30, Math.floor((end - first) / DAY))
+    const start = end - days * DAY
+    const readings = Array.from({ length: days + 1 }, (_, day) => this.volumeAt(volume, start + day * DAY))
+    const { used, free } = readings[days]
+    const net = readings[0].free - free
+    const rate = days ? net / days : null
+    const status = days < 7 || rate === null ? 'insufficient' : rate <= 0 ? 'not_growing'
+      : readings.some((point, day) => Math.abs(readings[0].free - point.free - rate * day) > net * 0.25)
+        ? 'variable' : 'steady'
+
+    const target = (level: ForecastTargetOut['level'], percent: number): ForecastTargetOut => {
+      const limit = { level, percent, estimated_at: null }
+      if (!free || (percent < 100 && percentOf(used, free) >= percent)) return { ...limit, status: 'reached' }
+      if (status !== 'steady' || !rate) return { ...limit, status: 'unavailable' }
+      const crossing = end + ((used + free) * percent / 100 - used) / rate * DAY
+      if (crossing <= this.clock()) return { ...limit, status: 'awaiting_reading' }
+      if (!Number.isFinite(new Date(crossing).getTime())) return { ...limit, status: 'too_far' }
+      return { level, percent, status: 'estimated', estimated_at: iso(crossing) }
+    }
+    return {
+      observed_from: iso(start), observed_until: iso(end), daily_readings: readings.length,
+      stale_at: iso(end + Math.max(60, this.settings.capacity_interval_minutes * 3) * 60_000),
+      growth_bytes_per_day: rate, status,
+      targets: [target('warning', this.settings.warn_percent), target('critical', this.settings.critical_percent), target('full', 100)],
+    }
+  }
+
   capacityHistory(id: number, days: number): CapacityHistoryOut {
     const entry = this.get(id)
     const end = Math.floor(this.clock() / SAMPLE_EVERY) * SAMPLE_EVERY
     const begin = Math.max(end - days * DAY, Date.parse(entry.directory.created_at))
     const step = Math.max(SAMPLE_EVERY, Math.ceil((end - begin) / 400 / SAMPLE_EVERY) * SAMPLE_EVERY)
-    const points = []
-    for (let time = begin; time <= end; time += step) {
+    const point = (time: number) => {
       const { total, used, free } = this.volumeAt(entry.model.volume, time)
-      points.push({ measured_at: iso(time), total, used, free, percent: percentOf(used, free) })
+      return { measured_at: iso(time), total, used, free, percent: percentOf(used, free) }
     }
-    return { points }
+    const points = []
+    for (let time = begin; time < end; time += step) points.push(point(time))
+    if (begin <= end) points.push(point(end))
+    return { points, forecast: this.capacityForecast(entry.model.volume, end) }
   }
 
   // The queue: simulated scans run one at a time, each a few seconds long.

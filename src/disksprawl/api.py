@@ -408,6 +408,11 @@ def put_settings(body: SettingsIn, request: Request) -> SettingsOut:
         scanner(request).sweep_logs(values["scan_log_days"])
     if values["capacity_interval_minutes"] != before["capacity_interval_minutes"]:
         scheduler(request).schedule_capacity(values["capacity_interval_minutes"])
+    if any(
+        values[key] != before[key]
+        for key in ("warn_percent", "critical_percent", "capacity_interval_minutes")
+    ):
+        notifier(request).wake()
     return settings_out(request, values)
 
 

@@ -112,11 +112,12 @@ so trusting a network that untrusted clients can use would let them evade it. Se
 
 - **Stored** in the `data` volume (SQLite): the directories and their options, the folders of each
   kept scan with their sizes and counts, the totals of older scans, the paths that could not be
-  read, capacity measurements, the settings, the digests of active sessions and, when
+  read, capacity measurements (including the device number and, when available, filesystem ID
+  used to detect a volume change), the settings, the digests of active sessions and, when
   `AUTH_SECRET` is not set, the session signing key. For each device with notifications on: its
   address at its push service and its keys, its language, the address DiskSprawl was opened at,
-  its choices, and the notifications still to send to it. Files and directories are created
-  readable by the container's user only.
+  its choices, the volume limits already announced and the notifications still to send to it.
+  Files and directories are created readable by the container's user only.
 - **Scan logs**, also in the `data` volume (`logs/`), readable by the container's user only: one
   text file per scan with the directory's name and folder, its options, its times, its progress
   with the folder it was reading every 10 seconds, the folders that were slow to read (of any
@@ -132,8 +133,9 @@ so trusting a network that untrusted clients can use would let them evade it. Se
   one is encrypted for its device, so only that device can read it (Web Push, RFC 8291), signed
   with a key derived from the session signing key (RFC 8292), and sent to the device's push service:
   Apple's, Google's, Mozilla's or Microsoft's, the only addresses DiskSprawl sends to, never
-  following a redirect. A notification carries the name of a directory, sizes, the time a scan took
-  and the reason it failed, never a path or a file name. Without HTTPS, browsers offer no
+  following a redirect. A notification can carry directory names, sizes, a scan's duration and
+  failure reason, or a projected percentage and time remaining, never a path, file name or raw
+  filesystem ID. Forecasts are calculated locally. Without HTTPS, browsers offer no
   notifications, so nothing is ever sent.
 - Deleting a directory deletes its history and its scans' logs; scans beyond the retention lose
   their folders.

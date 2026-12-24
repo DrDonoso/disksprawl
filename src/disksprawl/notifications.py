@@ -15,6 +15,8 @@ pauses its notifications until it signs in there again.
 2. The level of each volume (below the warning threshold, warning or critical, as the volume bars
    of the interface show it) is compared with the one each device was last told about: a higher
    level is queued; dropping more than HYSTERESIS points below a threshold lowers it silently.
+   Separately, a device can ask for one advance notice when the next projected limit comes within
+   its chosen number of days.
 3. What is queued is sent, outside any database transaction (SQLite has a single writer). What a
    push service or the network failed is tried again later, for a day at most, unless a newer
    notification about the same directory or volume replaces it (on the device it would replace the
@@ -39,11 +41,11 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session, sessionmaker
 
-from . import capacity, queries, settings_store, webpush
+from . import capacity, forecast, queries, settings_store, webpush
 from .config import Settings
-from .db import Directory, PushMessage, PushSubscription, Scan, transaction, utcnow
+from .db import Directory, ForecastWindow, PushMessage, PushSubscription, Scan, transaction, utcnow
 from .errors import AppError
-from .schemas import PushPreferencesIn, PushPreferencesOut, PushSubscriptionIn
+from .schemas import ForecastTargetOut, PushPreferencesIn, PushPreferencesOut, PushSubscriptionIn
 
 log = logging.getLogger(__name__)
 
@@ -90,6 +92,8 @@ class Texts:
     warning: str
     critical: str
     usage: str
+    forecast: dict[str, str]
+    projection: str
     percent: str
     more: tuple[str, str]
     conjunction: str
@@ -130,6 +134,12 @@ TEXTS: dict[str, Texts] = {
         warning="Volume nearly full",
         critical="Volume almost out of space",
         usage="{names}: {percent} used, {free} free.",
+        forecast={
+            "warning": "Volume forecast: warning threshold",
+            "critical": "Volume forecast: critical threshold",
+            "full": "Volume forecast: out of space",
+        },
+        projection="{names}: at this rate, the volume could reach {percent} in about {duration}.",
         percent="{value}%",
         more=("{names} and {count} more", "{names} and {count} more"),
         conjunction="and",
@@ -167,6 +177,12 @@ TEXTS: dict[str, Texts] = {
         warning="Volumen casi lleno",
         critical="Volumen casi sin espacio",
         usage="{names}: {percent} usado, {free} libres.",
+        forecast={
+            "warning": "Previsión del volumen: umbral de aviso",
+            "critical": "Previsión del volumen: umbral crítico",
+            "full": "Previsión del volumen: sin espacio",
+        },
+        projection="{names}: a este ritmo, el volumen podría llegar al {percent} en aproximadamente {duration}.",
         percent="{value}\u00a0%",
         more=("{names} y {count} más", "{names} y {count} más"),
         conjunction="y",
@@ -299,6 +315,8 @@ def subject_of(kind: str, directory_id: int | None, payload: dict[str, Any] | No
     On a device, and at its push service, a newer notification about it replaces an older one."""
     if kind == "capacity":
         return f"volume-{(payload or {}).get('volume', '')}"
+    if kind == "forecast":
+        return f"forecast-{(payload or {}).get('volume', '')}"
     return f"scan-{directory_id}"
 
 
@@ -374,50 +392,77 @@ def level_of(percent: float, warn: int, critical: int, previous: str) -> str:
     return "normal"
 
 
-@dataclass
-class Volume:
-    """A volume, as the latest capacity samples of its directories (same device) measure it."""
-
-    key: str
-    directories: list[int]
-    percent: float
-    free: int
-    measured_at: datetime
-
-    def payload(self, level: str) -> dict[str, Any]:
-        return {
-            "level": level,
-            # Notifications of the same volume replace each other (their tag and topic).
-            "volume": hashlib.sha256(self.key.encode()).hexdigest()[:12],
-            "directories": list(self.directories),
-            "percent": self.percent,
-            "free": self.free,
-        }
-
-
-def volumes(db: Session) -> dict[str, Volume]:
-    """The volumes of the directories, by device, each directory in the order of the menu."""
-    samples = queries.latest_capacity(db)
-    order = {
-        directory_id: index
-        for index, directory_id in enumerate(
-            db.scalars(select(Directory.id).order_by(Directory.position, Directory.id))
-        )
+def capacity_payload(volume: queries.Volume, level: str) -> dict[str, Any]:
+    latest = volume.latest
+    return {
+        "level": level,
+        "volume": hashlib.sha256(latest.device.encode()).hexdigest()[:12],
+        "directories": volume.directories,
+        "percent": capacity.percent(latest.used, latest.free),
+        "free": latest.free,
     }
-    found: dict[str, Volume] = {}
-    for directory_id in sorted(samples.keys() & order.keys(), key=order.__getitem__):
-        sample = samples[directory_id]
-        share = capacity.percent(sample.used, sample.free)
-        volume = found.get(sample.device)
-        if volume is None:
-            found[sample.device] = Volume(
-                sample.device, [directory_id], share, sample.free, sample.measured_at
-            )
+
+
+@dataclass(frozen=True)
+class Advance:
+    directories: list[int]
+    filesystem_id: str | None
+    target: ForecastTargetOut
+    remaining: timedelta | None
+
+    def within(self, days: int) -> bool:
+        return self.remaining is not None and self.remaining <= timedelta(days=days)
+
+
+def advance_notices(
+    db: Session, volumes: dict[str, queries.Volume], limits: dict[str, int], now: datetime
+) -> dict[str, Advance]:
+    notices: dict[str, Advance] = {}
+    for volume in volumes.values():
+        estimate = forecast.estimate(queries.forecast_samples(db, volume), limits, now)
+        target = next((t for t in estimate.targets if t.status != "reached"), None)
+        if target is None or target.status == "too_far" or estimate.status == "not_growing":
             continue
-        volume.directories.append(directory_id)
-        if sample.measured_at > volume.measured_at:
-            volume.percent, volume.free, volume.measured_at = share, sample.free, sample.measured_at
-    return found
+        latest = volume.latest
+        identity = f"{latest.device}:{latest.total}"
+        key = hashlib.sha256(identity.encode()).hexdigest()[:12]
+        remaining = target.estimated_at - now if target.estimated_at is not None else None
+        notices[key] = Advance(volume.directories, latest.filesystem_id, target, remaining)
+    return notices
+
+
+def queue_advances(
+    db: Session, device: PushSubscription, notices: dict[str, Advance], now: datetime
+) -> None:
+    windows: dict[str, ForecastWindow] = {}
+    for key, notice in notices.items():
+        previous = device.forecast_windows.get(key)
+        # Learning a filesystem ID for the first time is not a volume replacement.
+        known = previous["filesystem_id"] if previous is not None else None
+        if known is not None and notice.filesystem_id is not None and known != notice.filesystem_id:
+            previous = None
+        if notice.remaining is None:
+            # Missing or unreliable data is not evidence that we left the window.
+            if previous is not None:
+                windows[key] = previous
+            continue
+        if not notice.within(device.forecast_lead_days):
+            continue
+        windows[key] = {
+            "percent": notice.target.percent,
+            "filesystem_id": notice.filesystem_id or known,
+        }
+        if previous is None or previous["percent"] != notice.target.percent:
+            db.add(
+                PushMessage(
+                    subscription_id=device.id,
+                    kind="forecast",
+                    payload={"volume": key, "percent": notice.target.percent},
+                    created_at=now,
+                )
+            )
+    if windows != device.forecast_windows:
+        device.forecast_windows = windows
 
 
 def wants(device: PushSubscription, kind: str, trigger: str | None = None) -> bool:
@@ -426,6 +471,8 @@ def wants(device: PushSubscription, kind: str, trigger: str | None = None) -> bo
         return device.notify_manual_scans if trigger == "manual" else device.notify_scheduled_scans
     if kind == "scan_failed":
         return device.notify_failed_scans
+    if kind == "forecast":
+        return device.forecast_lead_days > 0
     return kind == "capacity" and device.notify_capacity
 
 
@@ -446,6 +493,7 @@ def preferences_out(device: PushSubscription) -> PushPreferencesOut:
         scheduled_scans=device.notify_scheduled_scans,
         failed_scans=device.notify_failed_scans,
         capacity=device.notify_capacity,
+        forecast_lead_days=device.forecast_lead_days,
     )
 
 
@@ -469,6 +517,8 @@ def subscribe(
         notify_failed_scans=True,
         notify_capacity=True,
         capacity_levels={},
+        forecast_lead_days=0,
+        forecast_windows={},
         failures=0,
         created_at=now,
         updated_at=now,
@@ -513,6 +563,15 @@ def choose(db: Session, body: PushPreferencesIn) -> PushPreferencesOut:
         if not body.capacity:
             # Turned on again, they start by telling the volumes already full.
             device.capacity_levels = {}
+    if body.forecast_lead_days is not None:
+        device.forecast_lead_days = body.forecast_lead_days
+        if not body.forecast_lead_days:
+            device.forecast_windows = {}
+            db.execute(
+                delete(PushMessage).where(
+                    PushMessage.subscription_id == device.id, PushMessage.kind == "forecast"
+                )
+            )
     return preferences_out(device)
 
 
@@ -625,8 +684,8 @@ class Notifier:
         with self._round:
             moment = now or utcnow()
             self.queue_scans(moment)
-            self.queue_capacity(moment)
-            self.deliver(moment)
+            notices = self.queue_capacity(moment)
+            self.deliver(moment, notices)
 
     def queue_scans(self, now: datetime) -> None:
         with transaction(self.sessions) as db:
@@ -652,22 +711,32 @@ class Notifier:
                         )
                 scan.notified = True
 
-    def queue_capacity(self, now: datetime) -> None:
-        with transaction(self.sessions) as db:
+    def queue_capacity(self, now: datetime) -> dict[str, Advance]:
+        # The history query is shared by all devices, before taking SQLite's writer.
+        with self.sessions() as db:
             devices = self.devices(db)
             if not devices:
-                return
-            found = volumes(db)
+                return {}
+            found = queries.volumes(queries.latest_capacity(db))
             limits = settings_store.load(db)
-            warn, critical = limits["warn_percent"], limits["critical_percent"]
-            for device in devices:
+            notices = {}
+            if any(wants(device, "forecast") for device in devices):
+                notices = advance_notices(db, found, limits, now)
+        warn, critical = limits["warn_percent"], limits["critical_percent"]
+        with transaction(self.sessions) as db:
+            for device in self.devices(db):
+                if wants(device, "forecast"):
+                    queue_advances(db, device, notices, now)
                 if not device.notify_capacity:
                     continue
                 told = dict(device.capacity_levels or {})
                 levels: dict[str, str] = {}
                 for key, volume in found.items():
                     previous = told.get(key, "normal")
-                    level = level_of(volume.percent, warn, critical, previous)
+                    latest = volume.latest
+                    level = level_of(
+                        capacity.percent(latest.used, latest.free), warn, critical, previous
+                    )
                     if level != "normal":
                         levels[key] = level
                     if LEVELS.index(level) > LEVELS.index(previous):
@@ -675,14 +744,15 @@ class Notifier:
                             PushMessage(
                                 subscription_id=device.id,
                                 kind="capacity",
-                                payload=volume.payload(level),
+                                payload=capacity_payload(volume, level),
                                 created_at=now,
                             )
                         )
                 if levels != told:
                     device.capacity_levels = levels
+        return notices
 
-    def deliver(self, now: datetime) -> None:
+    def deliver(self, now: datetime, notices: dict[str, Advance]) -> None:
         done = Round()
         outgoing: list[Outgoing] = []
         with self.sessions() as db:
@@ -710,7 +780,7 @@ class Notifier:
                 if retry is not None and retry.not_before > now:
                     continue
                 ttl = max(60, int((until - now).total_seconds()))
-                ready = self.prepare(db, message, device, ttl)
+                ready = self.prepare(db, message, device, ttl, notices)
                 if ready is None:
                     done.dropped.append(message.id)
                 else:
@@ -728,13 +798,27 @@ class Notifier:
             self.record(now, done)
 
     def prepare(
-        self, db: Session, message: PushMessage, device: PushSubscription, ttl: int
+        self, db: Session, message: PushMessage, device: PushSubscription, ttl: int,
+        notices: dict[str, Advance],
     ) -> Outgoing | None:
         """The notification of a queued message for its device, or None when there is nothing to
         tell any more: the device no longer wants it, or its scan or directories are gone."""
-        if message.kind == "capacity":
+        if message.kind in ("capacity", "forecast"):
+            if not wants(device, message.kind):
+                return None
             payload = message.payload or {}
-            ids = [int(item) for item in payload.get("directories", [])]
+            notice = None
+            if message.kind == "forecast":
+                # Re-check even queued retries against this round's forecast and preferences.
+                notice = notices.get(payload["volume"])
+                if (
+                    notice is None or notice.target.percent != payload["percent"]
+                    or not notice.within(device.forecast_lead_days)
+                ):
+                    return None
+                ids = notice.directories
+            else:
+                ids = [int(item) for item in payload.get("directories", [])]
             names = {
                 directory_id: name
                 for directory_id, name in db.execute(
@@ -742,12 +826,29 @@ class Notifier:
                 )
             }
             present = [directory_id for directory_id in ids if directory_id in names]
-            if not wants(device, "capacity") or not present:
+            if not present:
                 return None
-            content = capacity_message(
-                payload, [names[item] for item in present], present[0], device.origin, device.locale
-            )
-            urgency: webpush.Urgency = "high" if payload.get("level") == "critical" else "normal"
+            labels = [names[item] for item in present]
+            urgency: webpush.Urgency = "normal"
+            if notice is not None and notice.remaining is not None:
+                texts = texts_of(device.locale)
+                seconds = notice.remaining.total_seconds()
+                ttl = min(ttl, math.ceil(seconds))
+                content = notification(
+                    device.origin, device.locale,
+                    title=texts.forecast[notice.target.level],
+                    body=texts.projection.format(
+                        names=listed(labels, texts),
+                        percent=format_percent(notice.target.percent, texts),
+                        duration=format_duration(seconds, texts),
+                    ),
+                    path=f"/directories/{present[0]}#history",
+                    tag=subject_of("forecast", None, payload),
+                )
+            else:
+                content = capacity_message(payload, labels, present[0], device.origin, device.locale)
+                if payload.get("level") == "critical":
+                    urgency = "high"
             topic = content["notification"]["tag"]
         else:
             scan = db.get(Scan, message.scan_id) if message.scan_id is not None else None

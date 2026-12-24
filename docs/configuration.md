@@ -14,6 +14,7 @@ the web interface.
 - [Host names and reverse proxies](#host-names-and-reverse-proxies)
 - [Folders to analyze](#folders-to-analyze)
 - [Settings in the interface](#settings-in-the-interface)
+- [Volume forecast](#volume-forecast)
 - [Scan logs](#scan-logs)
 - [Notifications](#notifications)
 - [Language and theme](#language-and-theme)
@@ -165,6 +166,36 @@ checks the expression as you type and shows its next three runs in server time, 
 browser or phone it is opened on, and chooses which ones it gets. Unlike General, changes here
 apply immediately to this device only: see below.
 
+## Volume forecast
+
+**History** keeps measured values in the charts. Below them, **Volume forecast** shows the
+observation period, average net growth per day and how long it could take to reach each limit.
+For example, a 9 TiB volume at 84% growing by 8.4 GiB a day would reach **90% in about 66 days**,
+but would not be **full for about 176 days**. With the default thresholds, the warning at 80%
+is already reached. An estimate passing its date never counts as a measured crossing.
+
+DiskSprawl uses the drop in space available to write, divided by elapsed time. As with the volume
+bars, the percentages are shares of used plus available space, excluding reserved blocks. Full
+means no available space remains. On a share these figures can reflect a quota. Directory sizes
+are never added together: directories on one volume share the same forecast. Viewing it reads
+only saved measurements, even if the directory has never been scanned.
+
+The forecast uses the latest reading on each consecutive UTC day over at most 30 days (up to 31
+readings including both endpoints), independent of the chart period. New readings and changes to
+the thresholds update it. A change of device number, reported size or known filesystem ID starts
+a new period, as does a whole day without readings. Older measurements and some mounts have no
+filesystem ID. DiskSprawl cannot detect a replacement if the size and all available identifiers
+stay the same.
+
+Dates assume the recent pace continues. A cleanup, a write burst or a change in how backups are
+kept can make them inaccurate. DiskSprawl withholds future dates and advance alerts when:
+
+- the readings span less than seven days, or there is no usable capacity reading;
+- the latest reading is at least three measurement intervals old (one hour at minimum);
+- space in use stayed flat or fell over the period;
+- a daily reading differs from the straight line between the first and last readings by more
+  than a quarter of the net change.
+
 ## Scan logs
 
 Each scan that starts writes a text file in the `data` volume, named after its directory and the
@@ -280,13 +311,22 @@ arrive in its language, even with DiskSprawl closed, and tapping one opens its d
 | A scheduled scan finishes | off | The same, for the scans started by their schedule, which usually run at night. |
 | A scan fails or is interrupted | on | Why, such as a folder that is not mounted, or a restart of DiskSprawl. Cancelled scans tell nobody. |
 | A volume is nearly full | on | The directories of a volume whose use reaches the warning or the critical threshold of **⚙ Settings → General**, with its use and free space. |
+| A volume is forecast to reach its next limit | off | An advance alert for the next limit not yet reached: warning, critical, then full. Choose 1–365 days of notice (7 on first enabling). |
 
-A volume is told once per level, and again only after its use has dropped 2 points below the
-threshold, so a volume hovering around one does not notify again and again. A device that turns
-these on is told the volumes already above a threshold. The choices belong to each device: the
-same person can get everything on a computer and only the failures on a phone.
+An actual crossing is reported once per level, and again only after usage has dropped 2 points
+below the threshold, so a volume hovering around one does not notify again and again. A device
+that turns these on is told the volumes already above a threshold. The choices belong to each
+device: the same person can get everything on a computer and only the failures on a phone.
 
-They need:
+**Advance notice** is independent of actual crossings. Each device gets one alert per volume
+when the [forecast](#volume-forecast) first falls within its notice period, including when first
+enabled. A new reading, a restart or a temporary loss of reliable data does not repeat it.
+If the estimate moves outside the window or growth stops, a later entry can alert again.
+Once a limit is reached the alert follows the next one. Critical at 100% and full count as one
+limit. DiskSprawl checks a queued forecast again before retrying it. Advance notices and actual
+crossings do not replace each other.
+
+Notifications need:
 
 1. **HTTPS.** Browsers only offer notifications to pages opened over HTTPS, or at `localhost` on
    the same computer; at `http://<address>:7780` the tab explains it. Put DiskSprawl behind a

@@ -14,7 +14,9 @@ const OLD_KEY = 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts
 const ENDPOINT = 'https://fcm.googleapis.com/fcm/send/device-1'
 const DEVICE = 'Notifications on this device'
 const CHOICES = 'Notify me when'
-const DEFAULTS: PushPreferencesOut = { manual_scans: true, scheduled_scans: false, failed_scans: true, capacity: true }
+const DEFAULTS: PushPreferencesOut = {
+  manual_scans: true, scheduled_scans: false, failed_scans: true, capacity: true, forecast_lead_days: 0,
+}
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.4 Mobile/15E148 Safari/604.1'
 
 class FakeSubscription {
@@ -172,6 +174,38 @@ describe('the notifications of this device', () => {
     renderSettings()
     expect(screen.getByText(/^Notifications from DiskSprawl are blocked on this device/)).toBeInTheDocument()
     expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+  })
+
+  test('forecast days are opt-in, validated and restored when saving fails', async () => {
+    localStorage.setItem(PUSH_STORAGE_KEY, '1')
+    new FakeBrowser({ permission: 'granted', subscribedWith: KEY })
+    const sent = pushApi()
+    const user = userEvent.setup()
+    renderSettings()
+    const advance = await screen.findByRole('switch', { name: 'A volume is forecast to reach its next limit' })
+    expect(advance).not.toBeChecked()
+    await user.click(advance)
+    const days = await screen.findByRole('spinbutton', { name: 'Days of advance notice' })
+    await waitFor(() => expect(sent.chosen).toEqual([{ endpoint: ENDPOINT, forecast_lead_days: 7 }]))
+    await user.clear(days)
+    await user.type(days, '366')
+    await user.tab()
+    expect(days).toBeInvalid()
+    expect(sent.chosen).toHaveLength(1)
+    await user.clear(days)
+    await user.type(days, '14{Enter}')
+    await waitFor(() => expect(sent.chosen.at(-1)).toEqual({ endpoint: ENDPOINT, forecast_lead_days: 14 }))
+
+    server.use(http.patch('/api/push/subscription', () => HttpResponse.json({ code: 'internal_error' }, { status: 500 }), { once: true }))
+    await user.clear(days)
+    await user.type(days, '30')
+    await user.tab()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Unexpected server error')
+    expect(days).toHaveValue(14)
+    await user.click(advance)
+    await waitFor(() => expect(sent.chosen.at(-1)).toEqual({ endpoint: ENDPOINT, forecast_lead_days: 0 }))
+    expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'A volume is nearly full' })).toBeChecked()
   })
 
   test('stay off when the permission is refused', async () => {

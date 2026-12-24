@@ -46,6 +46,11 @@ A year of scans, capacity measurements every 15 minutes and the usual retention 
 of each directory keep their folders) make the history and the comparisons realistic. Every name
 is invented.
 
+Open **History** in **Media** or **Photos** for the same [volume forecast](configuration.md#volume-forecast).
+Their synthetic 9 TiB volume is 84% used and grows by 8.4 GiB per day. Change the thresholds under
+**⚙ Settings → General** to see the estimates change. In **Backups**, use is already critical but
+has not grown over the observation period, so there is no projected date for running out of space.
+
 ## What differs from a real server
 
 - Scans are simulated: they take about seven seconds, whatever the engine, and change a few

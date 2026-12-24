@@ -266,8 +266,26 @@ class CapacityPointOut(Contract):
     percent: float
 
 
+class ForecastTargetOut(Contract):
+    level: Literal["warning", "critical", "full"]
+    percent: int
+    status: Literal["reached", "estimated", "unavailable", "awaiting_reading", "too_far"]
+    estimated_at: datetime | None
+
+
+class CapacityForecastOut(Contract):
+    observed_from: datetime | None
+    observed_until: datetime | None
+    stale_at: datetime | None
+    daily_readings: int
+    growth_bytes_per_day: float | None
+    status: Literal["steady", "insufficient", "stale", "not_growing", "variable", "invalid"]
+    targets: list[ForecastTargetOut]
+
+
 class CapacityHistoryOut(Contract):
     points: list[CapacityPointOut]
+    forecast: CapacityForecastOut
 
 
 class SettingsIn(Input):
@@ -394,6 +412,8 @@ class PushPreferencesOut(Contract):
     scheduled_scans: bool
     failed_scans: bool
     capacity: bool
+    # Independent of observed threshold alerts. Zero disables advance warnings.
+    forecast_lead_days: int
 
 
 class PushPreferencesIn(Input):
@@ -404,3 +424,4 @@ class PushPreferencesIn(Input):
     scheduled_scans: bool | None = None
     failed_scans: bool | None = None
     capacity: bool | None = None
+    forecast_lead_days: int | None = Field(default=None, strict=True, ge=0, le=365)

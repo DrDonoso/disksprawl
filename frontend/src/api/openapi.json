@@ -75,8 +75,96 @@
         "title": "BrowseOut",
         "type": "object"
       },
+      "CapacityForecastOut": {
+        "properties": {
+          "daily_readings": {
+            "title": "Daily Readings",
+            "type": "integer"
+          },
+          "growth_bytes_per_day": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Growth Bytes Per Day"
+          },
+          "observed_from": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed From"
+          },
+          "observed_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed Until"
+          },
+          "stale_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stale At"
+          },
+          "status": {
+            "enum": [
+              "steady",
+              "insufficient",
+              "stale",
+              "not_growing",
+              "variable",
+              "invalid"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/ForecastTargetOut"
+            },
+            "title": "Targets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "observed_from",
+          "observed_until",
+          "stale_at",
+          "daily_readings",
+          "growth_bytes_per_day",
+          "status",
+          "targets"
+        ],
+        "title": "CapacityForecastOut",
+        "type": "object"
+      },
       "CapacityHistoryOut": {
         "properties": {
+          "forecast": {
+            "$ref": "#/components/schemas/CapacityForecastOut"
+          },
           "points": {
             "items": {
               "$ref": "#/components/schemas/CapacityPointOut"
@@ -86,7 +174,8 @@
           }
         },
         "required": [
-          "points"
+          "points",
+          "forecast"
         ],
         "title": "CapacityHistoryOut",
         "type": "object"
@@ -724,6 +813,54 @@
         "title": "EngineOut",
         "type": "object"
       },
+      "ForecastTargetOut": {
+        "properties": {
+          "estimated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated At"
+          },
+          "level": {
+            "enum": [
+              "warning",
+              "critical",
+              "full"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "percent": {
+            "title": "Percent",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "reached",
+              "estimated",
+              "unavailable",
+              "awaiting_reading",
+              "too_far"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "level",
+          "percent",
+          "status",
+          "estimated_at"
+        ],
+        "title": "ForecastTargetOut",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -1041,6 +1178,19 @@
             ],
             "title": "Failed Scans"
           },
+          "forecast_lead_days": {
+            "anyOf": [
+              {
+                "maximum": 365.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Forecast Lead Days"
+          },
           "manual_scans": {
             "anyOf": [
               {
@@ -1080,6 +1230,10 @@
             "title": "Failed Scans",
             "type": "boolean"
           },
+          "forecast_lead_days": {
+            "title": "Forecast Lead Days",
+            "type": "integer"
+          },
           "manual_scans": {
             "title": "Manual Scans",
             "type": "boolean"
@@ -1093,7 +1247,8 @@
           "manual_scans",
           "scheduled_scans",
           "failed_scans",
-          "capacity"
+          "capacity",
+          "forecast_lead_days"
         ],
         "title": "PushPreferencesOut",
         "type": "object"

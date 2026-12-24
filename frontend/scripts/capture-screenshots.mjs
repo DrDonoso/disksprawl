@@ -68,10 +68,11 @@ const SHOTS = [
   },
   {
     name: 'history',
-    path: '/directories/3',
+    path: '/directories/1',
     device: { ...DESKTOP, viewport: { width: 1440, height: 1200 } },
     async capture(page) {
       await page.getByRole('heading', { name: 'Latest scans' }).waitFor()
+      await page.getByRole('heading', { name: 'Volume forecast' }).waitFor()
       return section(page, 'History')
     },
   },

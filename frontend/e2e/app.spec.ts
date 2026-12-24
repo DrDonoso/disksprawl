@@ -41,6 +41,7 @@ test('add a directory, scan it, explore the treemap and see what changed', async
   await expect(page).toHaveURL(/\/directories\/\d+$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Storage' })).toBeVisible()
   await expect(page.getByRole('main').getByText('Not scanned yet').first()).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Volume forecast' })).toContainText('at least 7 days of daily readings')
   await page.getByRole('button', { name: 'Scan now' }).click()
   await expect(page.getByRole('main').getByText('Updated a few seconds ago')).toBeVisible({ timeout: 60_000 })
   await expect(page.getByRole('navigation', { name: 'Directories' }).getByRole('link', { name: /^Storage/ })).toContainText('Updated')
