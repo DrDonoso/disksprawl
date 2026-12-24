@@ -12,7 +12,7 @@
  * - SCREENSHOT_ONLY: comma-separated names to capture only some, e.g. `overview,mobile`.
  *
  * Every screenshot starts a fresh browser (each page load starts the demo over), in English with
- * the light theme, at 1440×900 (1200 high for history) or on a 390×844 phone, without the demo banner. The clock is
+ * the light theme, at 1440×900 (1040 high for Home, 1200 for history) or on a 390×844 phone, without the demo banner. The clock is
  * fixed at 17:30 UTC of the day of the capture, so the texts do not depend on when the script runs.
  * Console errors and /api requests the demo does not answer make it fail.
  *
@@ -52,6 +52,14 @@ const SHOTS = [
     path: '/directories/1',
     async capture(page) {
       await page.getByRole('group', { name: 'Treemap of Media' }).getByRole('button').first().waitFor()
+    },
+  },
+  {
+    name: 'dashboard',
+    path: '/',
+    device: { ...DESKTOP, viewport: { width: 1440, height: 1040 } },
+    async capture(page) {
+      await page.getByRole('heading', { name: 'Largest increases' }).waitFor()
     },
   },
   {

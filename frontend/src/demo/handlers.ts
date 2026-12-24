@@ -128,6 +128,7 @@ export const handlers: HttpHandler[] = [
     return store.cronPreview(expression)
   })),
   http.get('/api/directories', route(() => ({ items: store.list() }))),
+  http.get('/api/dashboard', route(() => store.dashboard())),
   http.post('/api/directories', route(async ({ request }) => store.create(await directoryBody(request)), 201)),
   http.put('/api/directories/order', route(async ({ request }) => {
     const value = await body<{ ids?: unknown }>(request)

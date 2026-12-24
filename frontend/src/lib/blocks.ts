@@ -56,7 +56,9 @@ export function sizeBlocks(tree: TreeOut, theme: Theme, diff?: DiffOut): Block[]
   return blocks.sort((a, b) => b.value - a.value)
 }
 
-export function comparable(before: ScanOut, after: ScanOut): boolean {
+type ComparisonScan = Pick<ScanOut, 'options' | 'error_count'>
+
+export function comparable(before: ComparisonScan, after: ComparisonScan): boolean {
   const a = before.options
   const b = after.options
   return !before.error_count && !after.error_count && a.measure === b.measure && a.one_filesystem === b.one_filesystem

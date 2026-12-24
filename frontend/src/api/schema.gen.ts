@@ -63,6 +63,11 @@ export interface CronPreviewOut {
   timezone: string
 }
 
+export interface DashboardOut {
+  forecasts: Record<string, CapacityForecastOut>
+  previous: Record<string, PreviousScanOut>
+}
+
 export interface DiffChangeOut {
   after: number | null
   before: number | null
@@ -172,6 +177,15 @@ export interface LoginIn {
 
 export interface OrderIn {
   ids: number[]
+}
+
+export interface PreviousScanOut {
+  error_count: number
+  finished_at: string
+  has_detail: boolean
+  id: number
+  options: ScanOptions
+  total_bytes: number
 }
 
 export interface ProgressOut {

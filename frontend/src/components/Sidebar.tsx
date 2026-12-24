@@ -1,7 +1,8 @@
 import { Link, NavLink } from 'react-router'
 import { errorMessage } from '../api/client'
-import type { CapacityOut, DirectorySummaryOut, SettingsOut } from '../api/schema.gen'
+import type { DirectorySummaryOut, SettingsOut } from '../api/schema.gen'
 import { useI18n } from '../i18n'
+import type { VolumeSummary } from '../lib/dashboard'
 import { formatBytes, formatPercent, formatRelative } from '../lib/format'
 import { useNow } from '../lib/hooks'
 import { Icon } from './Icon'
@@ -35,26 +36,9 @@ function Status({ summary, now }: { summary: DirectorySummaryOut; now: number })
   </span>
 }
 
-/** Several directories can be on one device. Use its freshest reading, never add the capacities. */
-export function volumeSummary(items: DirectorySummaryOut[]) {
-  const volumes = new Map<number, { id: number; names: string[]; capacity: CapacityOut }>()
-  for (const { directory, capacity } of items) {
-    if (!capacity) continue
-    const id = Math.min(directory.id, ...capacity.shared_with.map(other => other.id))
-    const volume = volumes.get(id)
-    if (volume) {
-      volume.names.push(directory.name)
-      if (Date.parse(volume.capacity.measured_at) < Date.parse(capacity.measured_at)) volume.capacity = capacity
-    } else {
-      volumes.set(id, { id: directory.id, names: [directory.name], capacity })
-    }
-  }
-  return [...volumes.values()].sort((a, b) => b.capacity.percent - a.capacity.percent)
-}
-
 export function Sidebar({ data, volumes, settings, error, onAdd, onSelect }: {
   data?: DirectorySummaryOut[]
-  volumes: ReturnType<typeof volumeSummary>
+  volumes: VolumeSummary[]
   settings?: SettingsOut
   error: unknown
   onAdd: () => void
@@ -65,6 +49,10 @@ export function Sidebar({ data, volumes, settings, error, onAdd, onSelect }: {
   const warn = settings?.warn_percent ?? 80
   const critical = settings?.critical_percent ?? 90
   return <nav className={styles.nav} aria-label={t('sidebar.label')}>
+    {data && data.length > 0 && <NavLink to="/" end onClick={onSelect}
+      className={({ isActive }) => `${styles.item} ${styles.home} ${isActive ? styles.active : ''}`}>
+      <Icon name="home" size={18} />{t('sidebar.home')}
+    </NavLink>}
     <div className={styles.row}>
       <h2 className={styles.title}>{t('sidebar.title')}</h2>
       <button type="button" className="icon-button" title={t('sidebar.add')} aria-label={t('sidebar.add')} onClick={onAdd}>
@@ -91,11 +79,12 @@ export function Sidebar({ data, volumes, settings, error, onAdd, onSelect }: {
     </ul>
     {volumes.length > 0 && <section className={styles.volumes} aria-labelledby="volumes-title">
       <h2 className={styles.title} id="volumes-title">{t('sidebar.volumes')}</h2>
-      {volumes.map(({ id, names, capacity }) => {
+      {volumes.map(({ id, members, capacity, sourceId }) => {
+        const names = members.map(item => item.directory.name)
         const share = capacity.percent / 100
         const percent = formatPercent(share)
         const level = levelOf(capacity.percent, warn, critical)
-        return <Link key={id} to={`/directories/${id}`} className={styles.item} onClick={onSelect}>
+        return <Link key={id} to={`/directories/${sourceId}`} className={styles.item} onClick={onSelect}>
           <span className="visually-hidden">{t('cards.volume')}: </span>
           <span className={styles.row}>
             <span className={styles.name} title={names.join(', ')}>{names.join(' · ')}</span>

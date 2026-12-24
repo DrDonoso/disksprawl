@@ -36,6 +36,7 @@ def test_with_a_password_a_session_is_required(protected: TestClient) -> None:
     assert protected.get("/api/auth/status").json() == {"enabled": True, "authenticated": False}
     assert protected.get("/api/directories").json() == {"code": "unauthenticated"}
     assert protected.get("/api/directories").status_code == 401
+    assert protected.get("/api/dashboard").status_code == 401
     # The probes a container healthcheck and a version check need stay public.
     assert protected.get("/health").status_code == 200
     assert protected.get("/api/version").status_code == 200

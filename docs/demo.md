@@ -16,8 +16,13 @@ starts over on every reload.
 
 ## Using the demo
 
-The welcome dialog offers shortcuts to changes in Media and issues in Backups. Dismiss it once
-per tab, or reopen it from **Demo guide** in the bottom bar. The reminder that the data is
+Choose **Explore** on the welcome dialog to open **Home**. Media and Photos share one volume and
+forecast. Backups is critical and has a partial scan. Documents shows a failed attempt separately
+from its last successful result. Open a change to compare the two scans, or go to **History**
+when only the totals remain. The **Home** link in the menu brings you back from any directory.
+
+The welcome dialog also offers shortcuts to changes in Media and issues in Backups. Dismiss it
+once per tab, or reopen it from **Demo guide** in the bottom bar. The reminder that the data is
 synthetic and the link to the source code stay visible. Reloading still resets the data. There
 is no password. Everything else works as in a real installation:
 
@@ -94,7 +99,7 @@ npm run screenshots
 [`scripts/capture-screenshots.mjs`](../frontend/scripts/capture-screenshots.mjs) serves
 `dist-demo/` on port 4183, unless something already answers on `SCREENSHOT_BASE_URL`, and writes
 `docs/screenshots/*.png` with Playwright's Chromium: in English, with the light theme, at 1440×900
-(1440×1200 for history) and on a 390×844 phone, without the demo banner. The clock is fixed at 17:30 UTC of the day of
+(1040 high for Home, 1200 for history) and on a 390×844 phone, without the demo banner. The clock is fixed at 17:30 UTC of the day of
 the capture. The script fails if a page logs an error; `SCREENSHOT_ONLY=overview,mobile` captures
 only some images. Optimize them losslessly before committing them, for example with
 `docker run --rm -v "$PWD/../docs/screenshots:/work" ghcr.io/shssoichiro/oxipng -o 4 --strip safe --recursive /work`.

@@ -81,6 +81,13 @@ and exactly which folders grew or shrank between two scans. It only ever reads y
 
 **Seeing where the space goes**
 
+- **Home** shows which volumes need attention, the latest scan issues, the queue and upcoming
+  scans. Each volume appears once, with its freshest reading and, when available, an estimate
+  of when it could reach the next threshold. Opening Home never starts a scan.
+- **Directory changes** shows up to five increases and five decreases on Home, with paths and
+  dates. Both of a directory's latest completed scans must have started since its last edit,
+  with matching measurement settings and no read errors. A newer failed attempt is flagged
+  separately. Nested directories are never added together.
 - **"Updated 3 hours ago"** on every directory, and a clear notice when the last scan failed, with
   the data of the last successful one still shown.
 - A navigable **treemap** with stable folder colors drawn from the DiskSprawl logo, breadcrumbs
@@ -123,6 +130,10 @@ and exactly which folders grew or shrank between two scans. It only ever reads y
   system: both are chosen from the top bar and kept in each browser.
 
 ## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/dashboard.png" alt="Home: three volumes for four directories, a critical volume, scan issues, directory changes and next scans" width="900">
+</p>
 
 | Changes between scans | History |
 | :--: | :--: |

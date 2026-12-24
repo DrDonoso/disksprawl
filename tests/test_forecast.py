@@ -162,6 +162,9 @@ def test_history_uses_shared_readings_without_a_scan_and_tracks_settings(
     projection = short["forecast"]
     assert len(short["points"]) < 3
     assert projection == history(photos, 365)["forecast"]
+    assert client.get("/api/dashboard").json() == {
+        "forecasts": {str(media): projection}, "previous": {},
+    }
     assert (projection["status"], projection["daily_readings"]) == ("steady", 10)
     assert projection["growth_bytes_per_day"] == GIB
     assert projection["targets"][0]["status"] == "reached"
@@ -171,6 +174,7 @@ def test_history_uses_shared_readings_without_a_scan_and_tracks_settings(
     assert client.put("/api/settings", headers=WRITE, json=settings).status_code == 200
     changed = history(media, 30)["forecast"]
     assert datetime.fromisoformat(changed["targets"][0]["estimated_at"]) == NOW + DAY
+    assert client.get("/api/dashboard").json()["forecasts"][str(media)] == changed
     with transaction(sessions) as db:
         newer = reading(0, 85)
         newer.directory_id = photos

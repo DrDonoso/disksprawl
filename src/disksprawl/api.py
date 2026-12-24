@@ -24,6 +24,7 @@ from .schemas import (
     BrowseOut,
     CapacityHistoryOut,
     CronPreviewOut,
+    DashboardOut,
     DiffOut,
     DirectoryIn,
     DirectoryListOut,
@@ -215,6 +216,11 @@ def validated(request: Request, db: Session, body: DirectoryIn, current: int | N
 @router.get("/directories", response_model=DirectoryListOut)
 def list_directories(request: Request, db: DB) -> DirectoryListOut:
     return DirectoryListOut(items=queries.summaries(db, scanner(request), next_runs(request, db)))
+
+
+@router.get("/dashboard", response_model=DashboardOut)
+def dashboard(db: DB) -> DashboardOut:
+    return queries.dashboard(db)
 
 
 @router.post("/directories", response_model=DirectorySummaryOut, status_code=201)

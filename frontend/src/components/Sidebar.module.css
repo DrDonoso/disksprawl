@@ -40,6 +40,14 @@
   box-shadow: inset 3px 0 var(--primary);
 }
 
+.home {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
 .row {
   display: flex;
   align-items: center;
