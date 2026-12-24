@@ -80,7 +80,7 @@ test('turns the notifications of this browser on, chooses what they tell, and tu
   expect(answer.status()).toBe(200)
   expect(answer.request().postDataJSON()).toEqual({ endpoint, keys: PUSH_KEYS, locale: 'en' })
   expect(await answer.json()).toEqual({
-    manual_scans: true, scheduled_scans: false, failed_scans: true, capacity: true, forecast_lead_days: 0,
+    manual_scans: true, scheduled_scans: false, failed_scans: true, capacity: true, forecast_lead_days: 0, growth_alerts: false,
   })
   await expect(device).toBeChecked()
   const worker = await page.evaluate(async () => (await navigator.serviceWorker.ready).active?.scriptURL)
@@ -94,6 +94,15 @@ test('turns the notifications of this browser on, chooses what they tell, and tu
   await choices.getByText(SCHEDULED, { exact: true }).click()
   expect((await chosen).request().postDataJSON()).toEqual({ endpoint, scheduled_scans: true })
   await expect(choices.getByRole('switch', { name: SCHEDULED })).toBeChecked()
+
+  const growth = choices.getByRole('switch', { name: 'A folder exceeds a growth or size limit' })
+  await expect(growth).not.toBeChecked()
+  const optedIn = page.waitForResponse(response =>
+    response.url().endsWith('/api/push/subscription') && response.request().method() === 'PATCH'
+    && response.request().postDataJSON().growth_alerts === true)
+  await growth.press('Space')
+  expect((await optedIn).ok()).toBe(true)
+  await expect(growth).toBeChecked()
 
   const leadTime = (days: number) => page.waitForResponse(response =>
     response.url().endsWith('/api/push/subscription') && response.request().method() === 'PATCH'
@@ -111,7 +120,7 @@ test('turns the notifications of this browser on, chooses what they tell, and tu
   // Each opening registers this browser again, and its choices are kept.
   const again = registration()
   await page.reload()
-  expect(await (await again).json()).toMatchObject({ scheduled_scans: true, forecast_lead_days: 21 })
+  expect(await (await again).json()).toMatchObject({ scheduled_scans: true, forecast_lead_days: 21, growth_alerts: true })
   dialog = page.getByRole('dialog', { name: 'Settings' })
   choices = dialog.getByRole('group', { name: 'Notify me when' })
   await expect(choices.getByRole('switch', { name: SCHEDULED })).toBeChecked()

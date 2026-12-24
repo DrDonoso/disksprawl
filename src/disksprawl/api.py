@@ -9,7 +9,7 @@ from fastapi.responses import PlainTextResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from . import cron, notifications, paths, queries, scan_logs, settings_store
+from . import cron, growth, notifications, paths, queries, scan_logs, settings_store
 from .auth import COOKIE, Auth, client_address, get_auth, require_session
 from .config import Settings
 from .db import Directory, Scan, transaction, utcnow
@@ -31,6 +31,10 @@ from .schemas import (
     DirectorySummaryOut,
     EngineListOut,
     EngineOut,
+    GrowthEvaluationOut,
+    GrowthRuleIn,
+    GrowthRuleListOut,
+    GrowthRuleOut,
     LoginIn,
     OrderIn,
     ProgressOut,
@@ -297,8 +301,9 @@ def tree(
     db: DB,
     scan: int | None = None,
     path: Annotated[str, Query(max_length=65536)] = "",
+    folder: Annotated[int | None, Query(ge=1, le=2**53 - 1)] = None,
 ) -> TreeOut:
-    return queries.tree(db, directory_id, scan, path)
+    return queries.tree(db, directory_id, scan, path, folder)
 
 
 @router.get("/directories/{directory_id}/diff", response_model=DiffOut)
@@ -308,8 +313,9 @@ def diff(
     from_scan: Annotated[int | None, Query(alias="from")] = None,
     to_scan: Annotated[int | None, Query(alias="to")] = None,
     path: Annotated[str, Query(max_length=65536)] = "",
+    folder: Annotated[int | None, Query(ge=1, le=2**53 - 1)] = None,
 ) -> DiffOut:
-    return queries.diff(db, directory_id, from_scan, to_scan, path)
+    return queries.diff(db, directory_id, from_scan, to_scan, path, folder)
 
 
 @router.get("/directories/{directory_id}/scans", response_model=ScanListOut)
@@ -420,6 +426,37 @@ def put_settings(body: SettingsIn, request: Request) -> SettingsOut:
     ):
         notifier(request).wake()
     return settings_out(request, values)
+
+
+# Folder rules are shared by the installation; receiving their alerts is a device choice.
+
+
+@router.get("/growth-rules", response_model=GrowthRuleListOut)
+def growth_rules(db: DB) -> GrowthRuleListOut:
+    return GrowthRuleListOut(items=growth.rules(db))
+
+
+@router.post("/growth-rules/preview", response_model=GrowthEvaluationOut)
+def preview_growth_rule(body: GrowthRuleIn, db: DB) -> GrowthEvaluationOut:
+    return growth.latest(db, body.directory_id).evaluate(body)
+
+
+@router.post("/growth-rules", response_model=GrowthRuleOut, status_code=201)
+def create_growth_rule(body: GrowthRuleIn, request: Request) -> GrowthRuleOut:
+    with transaction(request.app.state.sessions) as db:
+        return growth.save(db, body)
+
+
+@router.put("/growth-rules/{rule_id}", response_model=GrowthRuleOut)
+def update_growth_rule(rule_id: int, body: GrowthRuleIn, request: Request) -> GrowthRuleOut:
+    with transaction(request.app.state.sessions) as db:
+        return growth.save(db, body, rule_id)
+
+
+@router.delete("/growth-rules/{rule_id}", status_code=204, response_class=Response)
+def delete_growth_rule(rule_id: int, request: Request) -> None:
+    with transaction(request.app.state.sessions) as db:
+        growth.remove(db, rule_id)
 
 
 # Notifications (src/disksprawl/notifications.py): each browser registers itself and chooses what

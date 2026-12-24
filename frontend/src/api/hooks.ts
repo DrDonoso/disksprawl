@@ -3,7 +3,8 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { api, download, query } from './client'
 import type {
   AuthStatusOut, BrowseOut, CapacityHistoryOut, CronPreviewOut, DashboardOut, DiffOut, DirectoryIn, DirectoryListOut,
-  DirectorySummaryOut, EngineListOut, ProgressOut, ScanListOut, ScanOut, SettingsIn, SettingsOut, TreeOut,
+  DirectorySummaryOut, EngineListOut, GrowthEvaluationOut, GrowthRuleIn, GrowthRuleListOut, GrowthRuleOut,
+  ProgressOut, ScanListOut, ScanOut, SettingsIn, SettingsOut, TreeOut,
   VersionOut, WhatsNewOut,
 } from './schema.gen'
 
@@ -46,20 +47,20 @@ export function useOverview(id: number) {
   })
 }
 
-export function useTree(id: number, path: string, scan: number | null, enabled: boolean) {
+export function useTree(id: number, path: string, scan: number | null, enabled: boolean, folder: number | null = null) {
   return useQuery({
-    queryKey: ['tree', id, scan, path],
-    queryFn: () => api<TreeOut>(`/directories/${id}/tree${query({ path, scan })}`),
+    queryKey: ['tree', id, scan, path, folder],
+    queryFn: () => api<TreeOut>(`/directories/${id}/tree${query({ path, scan, folder })}`),
     enabled,
     placeholderData: keepPreviousData,
     retry: false,
   })
 }
 
-export function useDiff(id: number, path: string, from: number | null, to: number | null, enabled: boolean) {
+export function useDiff(id: number, path: string, from: number | null, to: number | null, enabled: boolean, folder: number | null = null) {
   return useQuery({
-    queryKey: ['diff', id, from, to, path],
-    queryFn: () => api<DiffOut>(`/directories/${id}/diff${query({ path, from, to })}`),
+    queryKey: ['diff', id, from, to, path, folder],
+    queryFn: () => api<DiffOut>(`/directories/${id}/diff${query({ path, from, to, folder })}`),
     enabled,
     placeholderData: keepPreviousData,
     retry: false,
@@ -89,6 +90,32 @@ export const useEngines = () => useQuery({ queryKey: ['engines'], queryFn: () =>
 
 export const useSettings = () => useQuery({ queryKey: ['settings'], queryFn: () => api<SettingsOut>('/settings') })
 
+export const useGrowthRules = () => useQuery({
+  queryKey: ['growth-rules'],
+  queryFn: () => api<GrowthRuleListOut>('/growth-rules'),
+  refetchInterval: IDLE_REFRESH,
+})
+
+export const useGrowthPreview = (rule: GrowthRuleIn, summary: DirectorySummaryOut) => useQuery({
+  queryKey: ['growth-preview', rule, summary.directory.updated_at, (summary.last_attempt ?? summary.last_scan)?.id],
+  queryFn: ({ signal }) => api<GrowthEvaluationOut>('/growth-rules/preview', 'POST', rule, signal),
+  retry: false,
+})
+
+type RuleChange = { id: number | null; rule: GrowthRuleIn } | { id: number; rule: null }
+
+export function useChangeGrowthRule() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, rule }: RuleChange) => {
+      if (!rule) return api<void>(`/growth-rules/${id}`, 'DELETE')
+      return id === null ? api<GrowthRuleOut>('/growth-rules', 'POST', rule)
+        : api<GrowthRuleOut>(`/growth-rules/${id}`, 'PUT', rule)
+    },
+    onSuccess: () => client.invalidateQueries({ queryKey: ['growth-rules'] }),
+  })
+}
+
 export const useBrowse = (path: string | null) => useQuery({
   queryKey: ['browse', path],
   queryFn: () => api<BrowseOut>(`/browse${query({ path })}`),
@@ -109,6 +136,7 @@ export function useRefreshDirectory() {
   const client = useQueryClient()
   return useCallback(async (id?: number) => {
     await client.invalidateQueries({ queryKey: ['directories'] })
+    await client.invalidateQueries({ queryKey: ['growth-rules'] })
     if (id === undefined) return
     for (const key of ['overview', 'tree', 'diff', 'scans', 'capacity']) await client.invalidateQueries({ queryKey: [key, id] })
   }, [client])
@@ -156,6 +184,7 @@ export function useDeleteDirectory() {
     mutationFn: (id: number) => api<void>(`/directories/${id}`, 'DELETE'),
     onSuccess: async (_, id) => {
       for (const key of ['overview', 'tree', 'diff', 'scans', 'capacity']) client.removeQueries({ queryKey: [key, id] })
+      await client.invalidateQueries({ queryKey: ['growth-rules'] })
       await client.invalidateQueries({ queryKey: ['directories'] })
     },
   })
@@ -175,7 +204,7 @@ export function useSaveSettings() {
     mutationFn: (body: SettingsIn) => api<SettingsOut>('/settings', 'PUT', body),
     onSuccess: result => {
       client.setQueryData(['settings'], result)
-      return client.invalidateQueries({ queryKey: ['capacity'] })
+      return Promise.all(['capacity', 'growth-rules', 'growth-preview'].map(key => client.invalidateQueries({ queryKey: [key] })))
     },
   })
 }

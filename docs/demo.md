@@ -56,6 +56,11 @@ Their synthetic 9 TiB volume is 84% used and grows by 8.4 GiB per day. Change th
 **⚙ Settings → General** to see the estimates change. In **Backups**, use is already critical but
 has not grown over the observation period, so there is no projected date for running out of space.
 
+Open **⚙ Settings → Notifications** to preview a [growth alert](configuration.md#growth-alerts)
+for **Media → Movies**. The extra 31 GiB exceeds the suggested 25 GiB rule. Try 31 instead,
+open **View changes** to inspect the pair, or save and edit a rule. **Backups** shows why a
+scan with read errors cannot be used. The preview and controls work in English and Spanish.
+
 ## What differs from a real server
 
 - Scans are simulated: they take about seven seconds, whatever the engine, and change a few
@@ -63,9 +68,8 @@ has not grown over the observation period, so there is no projected date for run
 - The folder picker browses an invented `/data` with the four directories and a couple of other
   folders.
 - The server's time zone is the browser's.
-- There are no notifications: there is no server to send them. **⚙ Settings → Notifications**
-  says so, and the API's notification operations reply with a clear "not available in the demo"
-  error. Everything else works.
+- The demo never registers a device or sends a notification. Rules and previews use the
+  in-memory API; only the push subscription operations are unavailable.
 
 ## Running it locally
 

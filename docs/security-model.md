@@ -113,7 +113,8 @@ so trusting a network that untrusted clients can use would let them evade it. Se
 - **Stored** in the `data` volume (SQLite): the directories and their options, the folders of each
   kept scan with their sizes and counts, the totals of older scans, the paths that could not be
   read, capacity measurements (including the device number and, when available, filesystem ID
-  used to detect a volume change), the settings, the digests of active sessions and, when
+  used to detect a volume change), the settings, folder alert rules (including their relative
+  folder names and whether a size limit is already exceeded), the digests of active sessions and, when
   `AUTH_SECRET` is not set, the session signing key. For each device with notifications on: its
   address at its push service and its keys, its language, the address DiskSprawl was opened at,
   its choices, the volume limits already announced and the notifications still to send to it.
@@ -135,10 +136,12 @@ so trusting a network that untrusted clients can use would let them evade it. Se
   Apple's, Google's, Mozilla's or Microsoft's, the only addresses DiskSprawl sends to, never
   following a redirect. A notification can carry directory names, sizes, a scan's duration and
   failure reason, or a projected percentage and time remaining, never a path, file name or raw
-  filesystem ID. Forecasts are calculated locally. Without HTTPS, browsers offer no
-  notifications, so nothing is ever sent.
-- Deleting a directory deletes its history and its scans' logs; scans beyond the retention lose
-  their folders.
+  filesystem ID. Folder alerts carry sizes, limits, dates and numeric identifiers only: the app
+  resolves the folder inside the selected directory after the usual session check. The rules use
+  stored scan results, not filesystem paths supplied to a scanner. Forecasts are calculated
+  locally. Without HTTPS, browsers offer no notifications, so nothing is ever sent.
+- Deleting a directory deletes its rules, history and scans' logs. Scans beyond the retention
+  lose their folders; a rule keeps its relative target until edited or deleted.
 
 ## The public demo
 

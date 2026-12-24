@@ -1,0 +1,11 @@
+{
+  "kind": "new",
+  "en": {
+    "title": "Catch growth in a folder even when its directory shrinks",
+    "body": "In Settings → Notifications, set a size or growth limit for a directory or stored subfolder. Compare consecutive scans or a week earlier. Choose which devices get alerts and open the scans behind each one."
+  },
+  "es": {
+    "title": "Detecta si una carpeta crece aunque su directorio se reduzca",
+    "body": "En Ajustes → Notificaciones, fija un límite de tamaño o crecimiento para un directorio o una subcarpeta guardada. Compara escaneos consecutivos o con hace una semana. Elige qué dispositivos reciben avisos y abre los escaneos de cada aviso."
+  }
+}

@@ -7,17 +7,18 @@ import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from alembic import command
 from alembic.config import Config
-from conftest import OPTIONS, WRITE, add_directory, new_directory, scan, write_tree
+from conftest import OPTIONS, WRITE, add_directory, new_directory, record, scan, write_tree
 from fastapi.testclient import TestClient
 from push_helpers import Browser, PushService
 from pydantic import SecretStr
 from sqlalchemy import func, select
 
-from disksprawl import webpush
+from disksprawl import retention, webpush
 from disksprawl.app import create_app
 from disksprawl.config import Settings
 from disksprawl.db import (
@@ -113,7 +114,7 @@ def test_a_device_registers_and_chooses_what_it_is_told(client: TestClient) -> N
     assert webpush.browser_key(key)
     browser = Browser()
     defaults = {"manual_scans": True, "scheduled_scans": False, "failed_scans": True,
-                "capacity": True, "forecast_lead_days": 0}
+                "capacity": True, "forecast_lead_days": 0, "growth_alerts": False}
     assert register(client, browser) == defaults
     chosen = register(client, browser, scheduled_scans=True, capacity=False, forecast_lead_days=365)
     assert chosen == {**defaults, "scheduled_scans": True, "capacity": False, "forecast_lead_days": 365}
@@ -555,6 +556,131 @@ def test_preferences_and_thresholds_cancel_obsolete_forecast_retries(
     register(client, browser, forecast_lead_days=0)
     notifier.tick(now + timedelta(minutes=8))
     assert len(push_service.requests) == 2
+    assert count(client, PushMessage) == 0
+
+
+def test_a_local_spike_is_told_once_in_each_opted_in_language(
+    client: TestClient, tmp_path: Path, push_service: PushService,
+) -> None:
+    media = new_directory(client, "Media")
+    english = Browser()
+    spanish = Browser("https://web.push.apple.com/es", "es")
+    quiet = Browser("https://web.push.apple.com/quiet")
+    for device in (english, spanish):
+        register(client, device, manual_scans=False, growth_alerts=True)
+    register(client, quiet, manual_scans=False)
+    before = record(client, media, {"": 1300 * GIB, "Movies": 945 * GIB}, tmp_path)
+    body = {"directory_id": media, "path": "Movies", "condition": "growth",
+            "amount": 25, "unit": "GiB", "period": "previous", "enabled": True}
+    assert client.post("/api/growth-rules", json=body, headers=WRITE).status_code == 201
+    after = record(client, media, {"": 1300 * GIB - 173 * GIB // 2, "Movies": 976 * GIB}, tmp_path)
+    tick(client)
+    assert register(client, english)["growth_alerts"]
+    assert client.get("/api/growth-rules").json()["items"][0]["evaluation"]["status"] == "exceeded"
+    tick(client)
+    assert len(push_service.requests) == 2 and not told(push_service, quiet)
+    assert told(push_service, spanish)[0][0] == "Una carpeta ha crecido 31\u00a0GiB"
+    (notice,) = push_service.notifications(english)
+    assert notice["title"] == "A folder grew by 31\u00a0GiB"
+    assert "945\u00a0GiB to 976\u00a0GiB" in notice["body"] and "25\u00a0GiB" in notice["body"]
+    assert "Movies" not in str(notice) and "/data/" not in str(notice)
+    url = urlsplit(notice["navigate"])
+    assert url.path == f"/directories/{media}" and url.fragment == "contents"
+    params = parse_qs(url.query)
+    assert params["view"] == ["changes"] and params["scan"] == [str(after)]
+    assert params["from"] == [str(before)]
+    evidence = f"/api/directories/{media}/diff?to={after}&from={before}&folder={params['folder'][0]}"
+    diff = client.get(evidence).json()
+    assert (diff["path"], diff["before"], diff["after"]) == ("Movies", 945 * GIB, 976 * GIB)
+    retention.prune(sessions(client), media, 1)
+    assert client.get(evidence).json()["code"] == "scan_without_detail"
+
+
+def test_a_size_breach_needs_a_known_reading_below_the_limit_to_rearm(
+    client: TestClient, tmp_path: Path, push_service: PushService,
+) -> None:
+    media = new_directory(client, "Media")
+    browser = Browser()
+    register(client, browser, manual_scans=False, growth_alerts=True)
+
+    def size(amount: int) -> int:
+        return record(client, media, {"": 500, "Video": 400, "Video/Movies": amount}, tmp_path)
+
+    size(101)
+    body = {"directory_id": media, "path": "Video/Movies", "condition": "size",
+            "amount": 100, "unit": "B", "period": None, "enabled": True}
+    rule = client.post("/api/growth-rules", json=body, headers=WRITE).json()
+    url = f"/api/growth-rules/{rule['id']}"
+    size(100)
+    tick(client)
+    assert not told(push_service, browser)
+    first = size(101)
+    tick(client)
+    assert client.put(url, json=body, headers=WRITE).is_success
+    record(client, media, {"": 300}, tmp_path)
+    incomplete = size(1)
+    with transaction(sessions(client)) as db:
+        scan_row = db.get(Scan, incomplete)
+        assert scan_row
+        scan_row.error_count = 1
+    size(100)
+    size(110)
+    tick(client)
+    (notice,) = push_service.notifications(browser)
+    params = parse_qs(urlsplit(notice["navigate"]).query)
+    assert set(params) == {"scan", "folder"} and params["scan"] == [str(first)]
+    query = f"scan={first}&folder={params['folder'][0]}"
+    tree = client.get(f"/api/directories/{media}/tree?{query}").json()
+    assert (tree["path"], tree["size"]) == ("Video/Movies", 101)
+    other = new_directory(client, "Other")
+    other_scan = record(client, other, {"": 1000, "Movies": 900}, tmp_path)
+    unrelated = f"/api/directories/{other}/tree?scan={other_scan}&folder={params['folder'][0]}"
+    assert client.get(unrelated).json()["code"] == "path_not_found"
+    size(99)
+    size(102)
+    tick(client)
+    tick(client)
+    assert len(told(push_service, browser)) == 2
+    assert client.put(url, json={**body, "enabled": False}, headers=WRITE).is_success
+    size(90)
+    size(103)
+    tick(client)
+    assert len(told(push_service, browser)) == 2
+
+
+def test_growth_retries_keep_one_event_and_stop_on_pause_or_opt_out(
+    client: TestClient, tmp_path: Path, push_service: PushService,
+) -> None:
+    media = new_directory(client, "Media")
+    browser = Browser()
+    register(client, browser, manual_scans=False, growth_alerts=True)
+    body = {"directory_id": media, "path": "", "condition": "growth",
+            "amount": 25, "unit": "%", "period": "previous", "enabled": True}
+    rule = client.post("/api/growth-rules", json=body, headers=WRITE).json()
+    url = f"/api/growth-rules/{rule['id']}"
+    for amount in (100, 125, 250):
+        record(client, media, {"": amount}, tmp_path)
+    push_service.status = 503
+    tick(client)
+    assert count(client, PushMessage) == 1
+    tick(client, minutes=1)
+    assert len(push_service.requests) == 1
+    push_service.status = 201
+    tick(client, minutes=3)
+    tick(client, minutes=4)
+    first, retry = push_service.notifications(browser)
+    assert first == retry and "100%" in first["title"] and count(client, PushMessage) == 0
+    push_service.status = 503
+    record(client, media, {"": 500}, tmp_path)
+    tick(client, minutes=5)
+    assert count(client, PushMessage) == 1
+    assert client.put(url, json={**body, "enabled": False}, headers=WRITE).is_success
+    assert count(client, PushMessage) == 0
+    assert client.put(url, json=body, headers=WRITE).is_success
+    record(client, media, {"": 1000}, tmp_path)
+    tick(client, minutes=8)
+    assert count(client, PushMessage) == 1
+    register(client, browser, growth_alerts=False)
     assert count(client, PushMessage) == 0
 
 

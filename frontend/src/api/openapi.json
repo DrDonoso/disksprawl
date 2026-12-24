@@ -885,6 +885,219 @@
         "title": "ForecastTargetOut",
         "type": "object"
       },
+      "GrowthEvaluationOut": {
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "folder_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder Id"
+          },
+          "from_finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Finished At"
+          },
+          "from_scan_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Scan Id"
+          },
+          "scan_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scan Id"
+          },
+          "status": {
+            "enum": [
+              "exceeded",
+              "within",
+              "no_scan",
+              "no_baseline",
+              "incomplete",
+              "incompatible",
+              "missing_detail",
+              "missing_folder",
+              "zero_baseline"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "GrowthEvaluationOut",
+        "type": "object"
+      },
+      "GrowthRuleIn": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "maximum": 9007199254740991.0,
+            "minimum": 1.0,
+            "title": "Amount",
+            "type": "integer"
+          },
+          "condition": {
+            "enum": [
+              "size",
+              "growth"
+            ],
+            "title": "Condition",
+            "type": "string"
+          },
+          "directory_id": {
+            "maximum": 9007199254740991.0,
+            "minimum": 1.0,
+            "title": "Directory Id",
+            "type": "integer"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "path": {
+            "maxLength": 65536,
+            "title": "Path",
+            "type": "string"
+          },
+          "period": {
+            "anyOf": [
+              {
+                "enum": [
+                  "previous",
+                  "week"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period"
+          },
+          "unit": {
+            "enum": [
+              "B",
+              "KiB",
+              "MiB",
+              "GiB",
+              "TiB",
+              "PiB",
+              "%"
+            ],
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "directory_id",
+          "path",
+          "condition",
+          "amount",
+          "unit",
+          "period",
+          "enabled"
+        ],
+        "title": "GrowthRuleIn",
+        "type": "object"
+      },
+      "GrowthRuleListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/GrowthRuleOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "GrowthRuleListOut",
+        "type": "object"
+      },
+      "GrowthRuleOut": {
+        "properties": {
+          "evaluation": {
+            "$ref": "#/components/schemas/GrowthEvaluationOut"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "rule": {
+            "$ref": "#/components/schemas/GrowthRuleIn"
+          }
+        },
+        "required": [
+          "id",
+          "rule",
+          "evaluation"
+        ],
+        "title": "GrowthRuleOut",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -1253,6 +1466,17 @@
             ],
             "title": "Forecast Lead Days"
           },
+          "growth_alerts": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Growth Alerts"
+          },
           "manual_scans": {
             "anyOf": [
               {
@@ -1296,6 +1520,10 @@
             "title": "Forecast Lead Days",
             "type": "integer"
           },
+          "growth_alerts": {
+            "title": "Growth Alerts",
+            "type": "boolean"
+          },
           "manual_scans": {
             "title": "Manual Scans",
             "type": "boolean"
@@ -1310,6 +1538,7 @@
           "scheduled_scans",
           "failed_scans",
           "capacity",
+          "growth_alerts",
           "forecast_lead_days"
         ],
         "title": "PushPreferencesOut",
@@ -2404,6 +2633,24 @@
               "title": "Path",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "folder",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 9007199254740991,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Folder"
+            }
           }
         ],
         "responses": {
@@ -2617,6 +2864,24 @@
               "title": "Path",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "folder",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 9007199254740991,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Folder"
+            }
           }
         ],
         "responses": {
@@ -2660,6 +2925,177 @@
           }
         },
         "summary": "List Engines"
+      }
+    },
+    "/api/growth-rules": {
+      "get": {
+        "operationId": "growth_rules_api_growth_rules_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrowthRuleListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Growth Rules"
+      },
+      "post": {
+        "operationId": "create_growth_rule_api_growth_rules_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrowthRuleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrowthRuleOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Growth Rule"
+      }
+    },
+    "/api/growth-rules/preview": {
+      "post": {
+        "operationId": "preview_growth_rule_api_growth_rules_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrowthRuleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrowthEvaluationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Growth Rule"
+      }
+    },
+    "/api/growth-rules/{rule_id}": {
+      "delete": {
+        "operationId": "delete_growth_rule_api_growth_rules__rule_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "title": "Rule Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Growth Rule"
+      },
+      "put": {
+        "operationId": "update_growth_rule_api_growth_rules__rule_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "title": "Rule Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrowthRuleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrowthRuleOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Growth Rule"
       }
     },
     "/api/push": {

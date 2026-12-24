@@ -17,6 +17,7 @@ the web interface.
 - [Volume forecast](#volume-forecast)
 - [Scan logs](#scan-logs)
 - [Notifications](#notifications)
+- [Growth alerts](#growth-alerts)
 - [Language and theme](#language-and-theme)
 - [Set by the image](#set-by-the-image)
 - [Applying changes](#applying-changes)
@@ -311,6 +312,7 @@ arrive in its language, even with DiskSprawl closed, and tapping one opens its d
 | A scheduled scan finishes | off | The same, for the scans started by their schedule, which usually run at night. |
 | A scan fails or is interrupted | on | Why, such as a folder that is not mounted, or a restart of DiskSprawl. Cancelled scans tell nobody. |
 | A volume is nearly full | on | The directories of a volume whose use reaches the warning or the critical threshold of **⚙ Settings → General**, with its use and free space. |
+| A folder exceeds a growth or size limit | off | The size or change, the [rule](#growth-alerts) it exceeded and the actual scan dates. Independent of scan summaries. |
 | A volume is forecast to reach its next limit | off | An advance alert for the next limit not yet reached: warning, critical, then full. Choose 1–365 days of notice (7 on first enabling). |
 
 An actual crossing is reported once per level, and again only after usage has dropped 2 points
@@ -346,6 +348,33 @@ keeps 50 devices at most. A notification that cannot be sent is tried again for 
 newer one about the same directory or volume replaces it first. Failures are logged with the push
 service and never with the device's address, for example
 `Push message not sent to fcm.googleapis.com (URLError)` when the container cannot reach it.
+
+## Growth alerts
+
+In **⚙ Settings → Notifications**, choose a directory and either **Entire directory** or a
+folder from its latest stored scan. Choose a folder again to go deeper. Rules are shared by
+the installation: edit, pause or delete them under **Saved rules**. On each device that should
+receive them, turn on notifications and **A folder exceeds a growth or size limit**. The
+preview uses the existing scans and never sends anything. Saving a rule affects future scans.
+
+- **Is larger than** checks the size after each scan. It alerts once, then waits for a valid
+  reading **below** the limit before it can alert again. Equality neither fires nor resets it.
+- **Grows by more than** checks each pair of scans, in bytes or as a percentage of the earlier
+  size. For example, if **Media → Movies** goes from 945 to 976 GiB, a 25 GiB rule fires even
+  when **Media** shrinks. A rise of exactly 25 GiB does not fire. Enter a positive whole number
+  in the chosen unit (B, KiB, MiB, GiB, TiB, PiB or, for growth, %).
+
+Choose the **previous completed scan** or the one **closest to seven days earlier** (within
+one day, newer on ties). The preview and saved rules show the actual dates. The rule checks
+that pair, not a more convenient substitute. Scans must be complete, without read errors,
+after the last directory edit, with matching measurement, filesystem boundary and exclusions.
+Missing detail, an absent folder (including one below the storage minimum) or a zero starting
+size for percentage growth skips the comparison. The rule explains why; unknown sizes never
+count as zero. Keep enough detailed scans in **General** to cover the period.
+
+Rules read stored results only, with no extra scan or schedule. A notification opens the folder
+in **Changes** for that exact pair, or in **Size** for the scan that exceeded a size limit.
+If a scan has since lost its folders, the explorer offers a way back to the latest scan.
 
 ## Language and theme
 

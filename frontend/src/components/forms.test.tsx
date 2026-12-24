@@ -5,6 +5,7 @@ import { http, HttpResponse } from 'msw'
 import type { DemoStore } from '../demo/store'
 import { DirectoryForm } from './DirectoryForm'
 import { GeneralSettings } from './GeneralSettings'
+import { GrowthRules } from './GrowthRules'
 import { Login } from './Login'
 import { Shell } from './Shell'
 import { renderWithProviders, resetApi, server } from '../test/render'
@@ -33,6 +34,36 @@ describe('the general settings', () => {
     await user.type(days, '1')
     expect(screen.queryByText('Settings saved.')).not.toBeInTheDocument()
     expect(screen.getByText('Unsaved changes')).toBeVisible()
+  })
+})
+
+describe('folder alert rules', () => {
+  test('pick a stored subfolder, validate the amount and open a size alert without a baseline', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<GrowthRules />)
+    const folder = await screen.findByRole('combobox', { name: 'Folder' })
+    await user.selectOptions(folder, await screen.findByRole('option', { name: 'Series' }))
+    await user.selectOptions(folder, await screen.findByRole('option', { name: 'Series › Blue Hour' }))
+    const amount = screen.getByRole('spinbutton', { name: 'Amount' })
+    const save = screen.getByRole('button', { name: 'Save rule' })
+    await user.clear(amount)
+    await user.type(amount, '0')
+    expect(amount).toBeInvalid()
+    expect(save).toBeDisabled()
+    await user.clear(amount)
+    await user.type(amount, '1')
+    const unit = screen.getByRole('combobox', { name: 'Unit' })
+    await user.selectOptions(unit, '%')
+    await user.selectOptions(screen.getByLabelText('Alert me if it'), 'size')
+    expect(unit).toHaveValue('GiB')
+    expect(screen.queryByRole('option', { name: '%' })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Period')).not.toBeInTheDocument()
+    const link = await screen.findByRole('link', { name: 'View scan' })
+    expect(link).toHaveAttribute('href', expect.stringMatching(/^\/directories\/1\?scan=\d+&folder=\d+#contents$/))
+    await user.click(save)
+    expect(await screen.findByText('Size exceeds 1 GiB')).toBeVisible()
+    const item = demo.growthRules().at(-1)
+    expect(item?.rule).toMatchObject({ path: 'Series/Blue Hour', period: null, unit: 'GiB', amount: 1 })
   })
 })
 

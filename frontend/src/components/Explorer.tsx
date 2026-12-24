@@ -5,7 +5,7 @@ import { ApiError, errorMessage } from '../api/client'
 import { useDiff, type useScans, useTree } from '../api/hooks'
 import type { DirectorySummaryOut, ScanOut } from '../api/schema.gen'
 import { useI18n } from '../i18n'
-import { changeBlocks, comparable, OTHER, parentPath, sizeBlocks, type Block } from '../lib/blocks'
+import { changeBlocks, comparable, OTHER, parentPath, sizeBlocks, weekEarlier, type Block } from '../lib/blocks'
 import { formatBytes, formatDateTime, formatPercent } from '../lib/format'
 import { useMediaQuery } from '../lib/hooks'
 import { useTheme } from '../lib/theme'
@@ -17,22 +17,14 @@ import styles from './Explorer.module.css'
 
 type View = 'size' | 'changes'
 
-/** A scan chosen in the address (`scan`: the one shown, `from`: the one compared with), or null. */
-export function scanParam(params: URLSearchParams, name: 'scan' | 'from'): number | null {
+/** A scan or stored folder chosen in the address, or null. */
+export function scanParam(params: URLSearchParams, name: 'scan' | 'from' | 'folder'): number | null {
   const value = Number(params.get(name))
-  return Number.isInteger(value) && value > 0 ? value : null
+  return Number.isSafeInteger(value) && value > 0 ? value : null
 }
 
 function scanText(scan: ScanOut): string {
   return `${formatDateTime(scan.finished_at)} · ${formatBytes(scan.total_bytes)}`
-}
-
-function weekEarlier(shown: ScanOut | undefined, earlier: ScanOut[]) {
-  if (!shown?.finished_at) return
-  const target = Date.parse(shown.finished_at) - 7 * 86_400_000
-  const distance = (scan: ScanOut) => Math.abs(Date.parse(scan.finished_at ?? '') - target)
-  const closest = earlier.reduce<ScanOut | undefined>((best, scan) => !best || distance(scan) < distance(best) ? scan : best, undefined)
-  if (closest && distance(closest) <= 86_400_000) return closest
 }
 
 /** A notice about the scan on screen, with the way back to the latest one. */
@@ -63,7 +55,8 @@ export function Explorer({ summary, scans, ref }: {
   const targetRef = useRef<HTMLTableRowElement>(null)
   const id = summary.directory.id
   const [params, setParams] = useSearchParams()
-  const path = params.get('path') ?? ''
+  const requestedPath = params.get('path') ?? ''
+  const folderId = scanParam(params, 'folder')
   const chosen = scanParam(params, 'scan')
   const detailed = useMemo(
     () => (scans.data?.items ?? []).filter(scan => scan.status === 'completed' && scan.has_detail),
@@ -75,22 +68,24 @@ export function Explorer({ summary, scans, ref }: {
   const earlier = useMemo(() => shown
     ? detailed.filter(scan => scan.id !== shown.id && Date.parse(scan.finished_at ?? '') <= Date.parse(shown.finished_at ?? ''))
     : [], [detailed, shown])
-  const canCompare = earlier.length > 0
+  // A pinned baseline may have expired or fallen outside the list. Never substitute another.
+  const fromParam = scanParam(params, 'from')
+  const from = chosen !== null || earlier.some(scan => scan.id === fromParam) ? fromParam : null
+  const canCompare = earlier.length > 0 || from !== null
   const week = useMemo(() => weekEarlier(shown, earlier), [shown, earlier])
   const dates = useMemo(() => {
     const short = new Intl.DateTimeFormat(locale, { dateStyle: 'short', timeStyle: 'short' })
     return new Map(detailed.map(scan => [scan.id, compact && scan.finished_at ? short.format(new Date(scan.finished_at)) : scanText(scan)]))
   }, [detailed, compact, locale])
-  const fromParam = scanParam(params, 'from')
-  const from = earlier.some(scan => scan.id === fromParam) ? fromParam : null
   const view: View = params.get('view') === 'changes' && canCompare ? 'changes' : 'size'
   const changes = view === 'changes'
-  const tree = useTree(id, path, chosen, view === 'size')
-  const diff = useDiff(id, path, from, chosen, canCompare)
+  const tree = useTree(id, requestedPath, chosen, view === 'size', folderId)
+  const diff = useDiff(id, requestedPath, from, chosen, canCompare, folderId)
 
   function go(changes: { path?: string; view?: View; from?: number | null; scan?: number | null }) {
     setParams(previous => {
       const next = new URLSearchParams(previous)
+      if (changes.path !== undefined) next.delete('folder')
       for (const [key, value] of Object.entries(changes)) {
         if (value === null || value === '' || (key === 'view' && value === 'size')) next.delete(key)
         else next.set(key, String(value))
@@ -103,6 +98,7 @@ export function Explorer({ summary, scans, ref }: {
   const level = tree.isPlaceholderData || changes ? undefined : tree.data
   const comparison = canCompare && !diff.isPlaceholderData && (changes || diff.data?.to_scan.id === level?.scan.id)
     ? diff.data : undefined
+  const path = (changes ? comparison : level)?.path ?? requestedPath
   const items = useMemo(() => {
     if (changes) return comparison ? changeBlocks(comparison, theme) : []
     return level ? sizeBlocks(level, theme, comparison) : []
@@ -112,14 +108,15 @@ export function Explorer({ summary, scans, ref }: {
   const code = current.error instanceof ApiError ? current.error.code : null
   // The chosen scan no longer exists or no longer keeps its folders (an old link, or pruned since):
   // whatever data is left on screen is the last it had.
-  const gone = code === 'scan_not_found' || code === 'scan_without_detail'
+  const folderGone = folderId !== null && code === 'path_not_found'
+  const gone = code === 'scan_not_found' || code === 'scan_without_detail' || folderGone
   const missing = current.error instanceof ApiError && current.error.status === 404 && !gone
   const total = changes ? comparison?.after ?? null : level?.size ?? null
   const past = chosen !== null && chosen !== summary.last_scan?.id
   const onScreen = changes ? comparison?.to_scan : level?.scan
   const pastScan = past && !gone ? shown ?? (onScreen?.id === chosen ? onScreen : undefined) : undefined
   const showLatest = () => {
-    go({ scan: null, from: null })
+    go({ scan: null, from: null, ...(folderId !== null ? { path: gone ? '' : path } : {}) })
     // The notice with this button goes away: the keyboard stays in the treemap's section.
     ref.current?.focus({ preventScroll: true })
   }
@@ -176,22 +173,26 @@ export function Explorer({ summary, scans, ref }: {
           onClick={() => setList(!list)}>{t(!list ? 'treemap.list' : showBars ? 'treemap.bars' : 'treemap.map')}</button>}
       </div>
       <div className={styles.dates}>
-        {detailed.length > 1 && <label className={styles.compare}>
+        {detailed.length > 1 && !gone && <label className={styles.compare}>
           <span>{t('treemap.scan')}</span>
-          <select className="input" value={shown && shown !== latest ? shown.id : ''}
+          <select className="input" value={chosen !== null && chosen !== latest?.id ? chosen : ''}
             onChange={event => go({ scan: Number(event.target.value) || null, from: null })}>
+            {chosen !== null && !shown && <option value={chosen}>{pastScan ? scanText(pastScan) : t('shell.loading')}</option>}
             {detailed.map((scan, index) => <option key={scan.id} value={index ? scan.id : ''}>
               {index || compact ? dates.get(scan.id) : t('treemap.latestScan', { scan: scanText(scan) })}
             </option>)}
           </select>
         </label>}
-        {canCompare && <label className={styles.compare}>
+        {earlier.length > 0 && !gone && <label className={styles.compare}>
           <span>{t('treemap.compareWith')}</span>
           <select className="input" value={from ?? ''} onChange={event => {
             const value = event.target.value
             go({ from: value === 'week' && week ? week.id : Number(value) || null })
           }}>
             <option value="">{compact ? dates.get(earlier[0].id) : t('treemap.previousScan', { date: formatDateTime(earlier[0].finished_at) })}</option>
+            {from !== null && !dates.has(from) && <option value={from}>
+              {comparison ? scanText(comparison.from_scan) : t('shell.loading')}
+            </option>}
             {compact && week && <option value="week">{t('treemap.weekEarlier')} · {dates.get(week.id)}</option>}
             {earlier.map(scan => <option key={scan.id} value={scan.id}>{dates.get(scan.id)}</option>)}
           </select>
@@ -248,7 +249,7 @@ export function Explorer({ summary, scans, ref }: {
     <div className={`${styles.body} ${side ? styles.split : ''}`} data-list={list && side}>
       <div className={styles.visual}>
         {gone
-          ? <LatestNotice onLatest={showLatest}><span>{errorMessage(current.error)}</span></LatestNotice>
+          ? <LatestNotice onLatest={showLatest}><span>{folderGone ? t('treemap.missing') : errorMessage(current.error)}</span></LatestNotice>
           : missing
             ? <Notice>{t('treemap.missing')}</Notice>
             : current.error ? <Notice error>{errorMessage(current.error)}</Notice>

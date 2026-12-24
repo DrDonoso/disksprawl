@@ -301,7 +301,7 @@ def split_path(path: str) -> list[str]:
     return parts
 
 
-def find_path(db: Session, directory_id: int, path: str) -> int:
+def lookup_path(db: Session, directory_id: int, path: str) -> int | None:
     node = db.scalar(
         select(PathNode.id).where(
             PathNode.directory_id == directory_id, PathNode.parent_id.is_(None)
@@ -317,9 +317,33 @@ def find_path(db: Session, directory_id: int, path: str) -> int:
                 PathNode.name == name,
             )
         )
-    if node is None:
-        raise AppError("path_not_found", 404)
     return node
+
+
+def folder_of(db: Session, directory_id: int, path: str, folder: int | None) -> tuple[int, str]:
+    """Push links carry a node number, not its path. Resolve it inside this directory only."""
+    if folder is None:
+        clean = "/".join(split_path(path))
+        node = lookup_path(db, directory_id, clean)
+        if node is None:
+            raise AppError("path_not_found", 404)
+        return node, clean
+    if path:
+        raise AppError("invalid_request")
+    names = db.scalars(
+        text("""
+            WITH RECURSIVE ancestors(parent, name, depth) AS (
+                SELECT parent_id, name, 0 FROM paths WHERE id = :folder AND directory_id = :directory
+                UNION ALL
+                SELECT p.parent_id, p.name, depth + 1 FROM paths p JOIN ancestors a ON p.id = a.parent
+            )
+            SELECT name FROM ancestors ORDER BY depth DESC
+        """),
+        {"directory": directory_id, "folder": folder},
+    ).all()
+    if not names:
+        raise AppError("path_not_found", 404)
+    return folder, "/".join(names[1:])
 
 
 def detailed_scan(db: Session, directory_id: int, scan_id: int | None) -> Scan:
@@ -345,11 +369,12 @@ def join_path(parent: str, name: str) -> str:
     return f"{parent}/{name}" if parent else name
 
 
-def tree(db: Session, directory_id: int, scan_id: int | None, path: str) -> TreeOut:
+def tree(
+    db: Session, directory_id: int, scan_id: int | None, path: str, folder: int | None = None
+) -> TreeOut:
     get_directory(db, directory_id)
     scan = detailed_scan(db, directory_id, scan_id)
-    clean = "/".join(split_path(path))
-    node = find_path(db, directory_id, clean)
+    node, clean = folder_of(db, directory_id, path, folder)
     own = db.execute(
         text("SELECT size, files, dirs FROM scan_entries WHERE scan_id = :scan AND path_id = :node"),
         {"scan": scan.id, "node": node},
@@ -406,7 +431,8 @@ def previous_detailed(db: Session, scan: Scan) -> Scan | None:
 
 
 def diff(
-    db: Session, directory_id: int, from_id: int | None, to_id: int | None, path: str
+    db: Session, directory_id: int, from_id: int | None, to_id: int | None, path: str,
+    folder: int | None = None,
 ) -> DiffOut:
     get_directory(db, directory_id)
     after_scan = detailed_scan(db, directory_id, to_id)
@@ -417,8 +443,7 @@ def diff(
         if found is None:
             raise AppError("no_previous_scan", 404)
         before_scan = found
-    clean = "/".join(split_path(path))
-    node = find_path(db, directory_id, clean)
+    node, clean = folder_of(db, directory_id, path, folder)
     scans = {"before": before_scan.id, "after": after_scan.id}
     own = db.execute(
         text(

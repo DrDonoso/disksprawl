@@ -68,6 +68,18 @@ describe('the service worker', () => {
     expect(scope.registration.showNotification).toHaveBeenLastCalledWith(title, { renotify: false, data: { navigate } })
   })
 
+  test('a retried folder alert replaces its event quietly and keeps the scan pair', async () => {
+    const { scope, dispatch } = loadWorker()
+    const navigate = `${ORIGIN}/directories/3?scan=8&view=changes&from=6&folder=4#contents`
+    const notification = { title: 'A folder grew by 31 GiB', tag: 'growth-2-8', navigate }
+    await dispatch('push', pushOf({ web_push: 8030, notification }))
+    expect(scope.registration.showNotification).toHaveBeenCalledWith(notification.title, {
+      tag: notification.tag, renotify: false, data: { navigate },
+    })
+    await dispatch('notificationclick', { notification: { data: { navigate }, close: vi.fn() } })
+    expect(scope.clients.openWindow).toHaveBeenCalledWith(navigate)
+  })
+
   test('shows something for any other message (browsers revoke silent subscriptions)', async () => {
     const { scope, dispatch } = loadWorker()
     await dispatch('push', { data: { json: () => JSON.parse('not json') } })

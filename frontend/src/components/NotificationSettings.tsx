@@ -8,7 +8,7 @@ import formStyles from './DirectoryForm.module.css'
 import styles from './NotificationSettings.module.css'
 
 /** The choices of a device, in the order shown (src/disksprawl/notifications.py). */
-const CHOICES = ['manual_scans', 'scheduled_scans', 'failed_scans', 'capacity'] as const
+const CHOICES = ['manual_scans', 'scheduled_scans', 'failed_scans', 'capacity', 'growth_alerts'] as const
 const INITIAL_LEAD_DAYS = 7
 
 function Toggle({ label, isSelected, isDisabled, describedBy, onChange }: {
