@@ -2,7 +2,7 @@ import { useCallback } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, download, query } from './client'
 import type {
-  AuthStatusOut, BrowseOut, CapacityHistoryOut, CronPreviewOut, DiffOut, DirectoryIn, DirectoryListOut,
+  AuthStatusOut, BrowseOut, CapacityHistoryOut, CronPreviewOut, DashboardOut, DiffOut, DirectoryIn, DirectoryListOut,
   DirectorySummaryOut, EngineListOut, ProgressOut, ScanListOut, ScanOut, SettingsIn, SettingsOut, TreeOut,
   VersionOut, WhatsNewOut,
 } from './schema.gen'
@@ -23,6 +23,18 @@ export function useDirectories(enabled = true) {
     queryFn: () => api<DirectoryListOut>('/directories'),
     enabled,
     refetchInterval: result => (result.state.data?.items.some(item => item.progress) ? ACTIVE_REFRESH : IDLE_REFRESH),
+  })
+}
+
+/** Progress ticks update Home via Shell. Only new results, readings or settings need this query. */
+export function useDashboard(items: DirectorySummaryOut[], settings: SettingsOut) {
+  const sources = items.map(({ directory, last_scan, capacity }) => [
+    directory.id, directory.updated_at, last_scan?.id, capacity?.measured_at,
+  ])
+  return useQuery({
+    queryKey: ['dashboard', sources, settings.warn_percent, settings.critical_percent,
+      settings.capacity_interval_minutes, settings.keep_scans],
+    queryFn: ({ signal }) => api<DashboardOut>('/dashboard', 'GET', undefined, signal),
   })
 }
 

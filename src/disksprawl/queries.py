@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from sqlalchemy import func, select, text
+from sqlalchemy import Subquery, func, select, text
 from sqlalchemy.orm import Session
 
 from . import forecast, settings_store
@@ -16,12 +16,14 @@ from .schemas import (
     CapacityHistoryOut,
     CapacityOut,
     CapacityPointOut,
+    DashboardOut,
     DiffChangeOut,
     DiffChildOut,
     DiffOut,
     DirectoryOut,
     DirectoryRef,
     DirectorySummaryOut,
+    PreviousScanOut,
     ProgressOut,
     ScanOut,
     TreeChildOut,
@@ -223,24 +225,66 @@ def summaries(
     return result
 
 
-def _latest_scans(db: Session, ids: list[int], statuses: tuple[str, ...]) -> dict[int, Scan]:
-    ranked = (
-        select(
-            Scan.id,
-            func.row_number()
-            .over(
-                partition_by=Scan.directory_id,
-                order_by=(Scan.finished_at.desc(), Scan.id.desc()),
-            )
-            .label("rank"),
+def _ranked_scans(statuses: tuple[str, ...], ids: list[int] | None = None) -> Subquery:
+    query = select(
+        Scan.id,
+        func.row_number()
+        .over(
+            partition_by=Scan.directory_id,
+            order_by=(Scan.finished_at.desc(), Scan.id.desc()),
         )
-        .where(Scan.directory_id.in_(ids), Scan.status.in_(statuses))
-        .subquery()
-    )
+        .label("rank"),
+    ).where(Scan.status.in_(statuses))
+    if ids is not None:
+        query = query.where(Scan.directory_id.in_(ids))
+    return query.subquery()
+
+
+def _latest_scans(db: Session, ids: list[int], statuses: tuple[str, ...]) -> dict[int, Scan]:
+    ranked = _ranked_scans(statuses, ids)
     scans = db.scalars(
         select(Scan).join(ranked, ranked.c.id == Scan.id).where(ranked.c.rank == 1)
     ).all()
     return {scan.directory_id: scan for scan in scans}
+
+
+def dashboard(db: Session) -> DashboardOut:
+    """Only what Home needs beyond the regularly polled directory summaries."""
+    ranked = _ranked_scans(("completed",))
+    # Check eligibility *after* ranking: don't substitute an older scan for a missing total.
+    # Scans do not record the root path, so both must have started since the last edit.
+    rows = db.execute(
+        select(
+            Scan.directory_id, Scan.id, Scan.finished_at, Scan.total_bytes, Scan.error_count,
+            Scan.options, Scan.has_detail, ranked.c.rank,
+        )
+        .join(ranked, ranked.c.id == Scan.id)
+        .join(Directory, Directory.id == Scan.directory_id)
+        .where(
+            ranked.c.rank <= 2,
+            Scan.started_at >= Directory.updated_at,
+            Scan.finished_at.is_not(None),
+            Scan.total_bytes.is_not(None),
+        )
+        .order_by(ranked.c.rank)
+    )
+    latest: dict[int, int] = {}
+    previous: dict[int, PreviousScanOut] = {}
+    for row in rows:
+        if row.rank == 1:
+            latest[row.directory_id] = row.id
+        elif row.directory_id in latest:
+            previous[latest[row.directory_id]] = PreviousScanOut.model_validate(row)
+
+    settings = settings_store.load(db)
+    now = utcnow()
+    return DashboardOut(
+        previous=previous,
+        forecasts={
+            min(volume.directories): forecast.estimate(forecast_samples(db, volume), settings, now)
+            for volume in volumes(latest_capacity(db)).values()
+        },
+    )
 
 
 def get_directory(db: Session, directory_id: int) -> Directory:

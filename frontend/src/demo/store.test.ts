@@ -56,6 +56,25 @@ describe('the synthetic data', () => {
     expect(backups.targets.map(target => target.status)).toEqual(['reached', 'reached', 'unavailable'])
   })
 
+  test('Home shares forecasts after reordering and waits for two new scans after an edit', () => {
+    const { demo, advance } = store()
+    demo.order([2, 3, 4, 1])
+    const { forecasts, previous } = demo.dashboard()
+    expect(Object.keys(forecasts)).toEqual(['1', '3', '4'])
+    expect(forecasts[1]).toEqual(demo.capacityHistory(2, 30).forecast)
+    const [documents, earlier] = demo.scanList(4, null, 3).filter(scan => scan.status === 'completed')
+    expect(previous[documents.id].id).toBe(earlier.id)
+    demo.update(4, { ...demo.get(4).directory, name: 'Renamed' })
+    expect(demo.dashboard().previous[documents.id]).toBeUndefined()
+    const first = demo.enqueue(4)
+    advance(8000)
+    expect(demo.dashboard().previous[first.scan_id]).toBeUndefined()
+    const second = demo.enqueue(4)
+    advance(8000)
+    demo.saveSettings({ ...demo.settings, keep_scans: 1 })
+    expect(demo.dashboard().previous[second.scan_id]).toMatchObject({ id: first.scan_id, has_detail: false })
+  })
+
   test('the latest scans keep their folders and the default comparison shows changes', () => {
     const { demo } = store()
     const tree = demo.tree(1, null, '')

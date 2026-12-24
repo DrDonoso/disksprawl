@@ -75,6 +75,9 @@ test('opens with the welcome dialog, the banner and the static host\'s security 
   await expectAccessible(page)
   await page.getByRole('button', { name: en.demo.welcome.explore }).click()
   await expect(page.getByRole('complementary', { name: en.demo.banner.label })).toContainText(en.demo.banner.text)
+  await expect(page).toHaveURL(/\/$/)
+  await expect(page.getByRole('heading', { name: en.dashboard.title })).toBeVisible()
+  await page.getByRole('article', { name: /Media.*Photos/ }).getByRole('link', { name: 'Media' }).click()
   await expect(page).toHaveURL(/\/directories\/1$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Media' })).toBeVisible()
   // Media is scanned daily at 03:00: how long ago depends on the time of day.
@@ -86,6 +89,28 @@ for (const [language, messages] of [['en', en], ['es', es]] as [string, Texts][]
     await page.addInitScript(value => localStorage.setItem('disksprawl_language', value), language)
     await enter(page, '/', messages)
     const nav = page.getByRole('navigation', { name: messages.sidebar.label })
+    const home = nav.getByRole('link', { name: messages.sidebar.home })
+    await expect(home).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByRole('article')).toHaveCount(3)
+    await expect(page.getByRole('article', { name: /Media.*Photos/ })).toContainText(messages.dashboard.forecast.split('{')[0])
+    await expect(page.getByRole('article', { name: 'Backups' })).toContainText(messages.cards.level.critical)
+    const issues = page.getByRole('region', { name: messages.dashboard.attention })
+    await expect(issues).toContainText(messages.directory.attempt.failed.withData.split('{')[0].trim())
+    await expect(issues).toContainText(messages.dashboard.partial.one.split('{')[0].trim())
+    const changes = page.getByRole('region', { name: messages.dashboard.changes })
+    await expect(changes).not.toContainText('Backups')
+    const documents = changes.getByRole('link', { name: /Documents/ })
+    await expect(documents).toContainText(messages.sidebar.attempt.failed)
+    await expectAccessible(page)
+    await documents.press('Enter')
+    await expect(page).toHaveURL(/\/directories\/4\?view=changes&scan=\d+&from=\d+$/)
+    await expect(page.getByRole('radio', { name: messages.treemap.changes })).toBeChecked()
+    await page.goBack()
+    await expect(page.getByRole('heading', { name: messages.dashboard.title })).toBeVisible()
+    await issues.getByRole('link', { name: /^Documents/ }).click()
+    await expect(page.getByRole('button', { name: messages.directory.review })).toBeVisible()
+    await home.press('Enter')
+    await expect(page.getByRole('heading', { name: messages.dashboard.title })).toBeFocused()
     for (const name of ['Media', 'Photos', 'Backups', 'Documents']) {
       await nav.getByRole('link', { name: new RegExp(`^${name}`) }).click()
       await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
@@ -127,6 +152,46 @@ for (const [language, messages] of [['en', en], ['es', es]] as [string, Texts][]
     await expectAccessible(page)
   })
 }
+
+test('legacy explorer URLs and volume history links reach the intended section', async ({ page }) => {
+  await enter(page, '/?view=changes&path=Series')
+  await expect(page).toHaveURL(/\/directories\/1\?view=changes&path=Series$/)
+  await expect(page.getByRole('radio', { name: en.treemap.changes })).toBeChecked()
+  await expect(page.getByRole('navigation', { name: en.treemap.breadcrumbs })).toContainText('Series')
+  await page.getByRole('link', { name: en.sidebar.home }).click()
+  await page.getByRole('region', { name: en.dashboard.attention }).getByRole('link', { name: /Backups.*Critical/ }).click()
+  await expect(page).toHaveURL(/\/directories\/3#history$/)
+  await expect(page.getByRole('group', { name: 'Treemap of Backups' }).getByRole('button').first()).toBeVisible()
+  await expect(page.getByRole('region', { name: en.history.title, exact: true })).toBeFocused()
+  await expect(page.getByRole('heading', { name: en.history.title })).toBeInViewport()
+})
+
+test('Home follows running and queued scans through completion without starting another', async ({ page }) => {
+  const start = Date.now()
+  await page.clock.setFixedTime(start)
+  const requests: string[] = []
+  page.on('request', request => {
+    if (request.method() === 'POST' && request.url().endsWith('/scan')) requests.push(new URL(request.url()).pathname)
+  })
+  await enter(page, '/directories/2')
+  const nav = page.getByRole('navigation', { name: en.sidebar.label })
+  await page.getByRole('button', { name: en.directory.scanNow }).click()
+  await expect(page.getByRole('region', { name: en.progress.label })).toBeVisible()
+  await nav.getByRole('link', { name: /^Media/ }).click()
+  await page.getByRole('button', { name: en.directory.scanNow }).click()
+  await expect(page.getByRole('region', { name: en.progress.label })).toContainText('Queued')
+  await nav.getByRole('link', { name: en.sidebar.home }).click()
+  const activity = page.getByRole('region', { name: en.dashboard.activity })
+  await expect(activity.getByRole('progressbar', { name: /Photos/ })).toBeVisible()
+  await expect(activity).toContainText('Queued: 1st in line')
+  const comparison = page.getByRole('region', { name: en.dashboard.changes }).getByRole('link', { name: /Photos/ })
+  const previous = await comparison.getAttribute('href')
+  await page.clock.setFixedTime(start + 16_000)
+  await expect(activity).toContainText(en.dashboard.idle)
+  await expect(comparison).toHaveAttribute('href', /view=changes/)
+  await expect(comparison).not.toHaveAttribute('href', previous ?? '')
+  expect(requests).toEqual(['/api/directories/2/scan', '/api/directories/1/scan'])
+})
 
 test('"Scan now" shows the progress and then the new data', async ({ page }) => {
   await enter(page, '/directories/2')
@@ -261,7 +326,7 @@ test('a directory can be added, edited and deleted', async ({ page }) => {
 
 test('compact screens show the two largest folders, keep the list order and expose scan details', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await enter(page)
+  await enter(page, '/directories/1')
   const map = page.getByRole('group', { name: 'Treemap of Media' })
   const banner = page.getByRole('complementary', { name: en.demo.banner.label })
   const top = (await banner.boundingBox())?.y
@@ -291,6 +356,9 @@ test('compact screens show the two largest folders, keep the list order and expo
 test('on a phone the menu covers the page and closes after choosing', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await enter(page)
+  await expect(page.getByRole('heading', { name: en.dashboard.increases })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  await expectAccessible(page)
   const nav = page.getByRole('navigation', { name: en.sidebar.label })
   await expect(nav).toBeHidden()
   const toggle = page.getByRole('button', { name: en.shell.toggleMenu })
@@ -306,6 +374,10 @@ test('on a phone the menu covers the page and closes after choosing', async ({ p
   await expect(nav).toBeHidden()
   await expect(page.getByRole('heading', { level: 1, name: 'Backups' })).toBeVisible()
   await expectAccessible(page)
+  await toggle.click()
+  await nav.getByRole('link', { name: en.sidebar.home }).press('Enter')
+  await expect(nav).toBeHidden()
+  await expect(page.getByRole('heading', { name: en.dashboard.title })).toBeVisible()
 
   // The language and theme menus fit in the bar, next to the settings.
   const bar = page.getByRole('banner')
@@ -331,6 +403,8 @@ test.describe('in a Spanish browser', () => {
     await page.getByRole('button', { name: fill(en.shell.language, 'English') }).click()
     await page.getByRole('menuitemradio', { name: 'Español' }).click()
     await expect(page.locator('html')).toHaveAttribute('lang', 'es')
+    await expect(page.getByRole('heading', { name: es.dashboard.title })).toBeVisible()
+    await page.getByRole('article', { name: /Media.*Photos/ }).getByRole('link', { name: 'Media' }).click()
     await expect(page.getByRole('heading', { name: es.history.title })).toBeVisible()
 
     // The system is light (playwright.demo.config.ts); the dark theme is chosen.

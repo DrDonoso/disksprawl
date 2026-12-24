@@ -288,6 +288,22 @@ class CapacityHistoryOut(Contract):
     forecast: CapacityForecastOut
 
 
+class PreviousScanOut(Contract):
+    id: int
+    finished_at: datetime
+    total_bytes: int
+    error_count: int
+    options: ScanOptions
+    has_detail: bool
+
+
+class DashboardOut(Contract):
+    # Keyed by the latest completed scan ID, so a new result never gets the old baseline.
+    previous: dict[int, PreviousScanOut]
+    # One forecast per shared volume, keyed by its lowest directory ID, not menu position.
+    forecasts: dict[int, CapacityForecastOut]
+
+
 class SettingsIn(Input):
     capacity_interval_minutes: int = Field(ge=1, le=1440)
     keep_scans: int = Field(ge=1, le=1000)

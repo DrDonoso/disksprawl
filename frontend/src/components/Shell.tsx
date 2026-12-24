@@ -4,16 +4,23 @@ import { Dialog, Modal, ModalOverlay } from 'react-aria-components'
 import { api, queryClient } from '../api/client'
 import { useAuthStatus, useDirectories, useSettings } from '../api/hooks'
 import { useI18n } from '../i18n'
+import { volumeSummary, type VolumeSummary } from '../lib/dashboard'
 import { useMediaQuery } from '../lib/hooks'
 import { WhatsNew } from '../whatsNew/WhatsNew'
 import { Icon } from './Icon'
 import { Preferences } from './Preferences'
 import { SettingsDialog, type SettingsTarget } from './SettingsDialog'
-import { Sidebar, volumeSummary } from './Sidebar'
+import { Sidebar } from './Sidebar'
 import styles from './Shell.module.css'
 
 const COMPACT = '(max-width: 1020px)'
 const SIDEBAR_KEY = 'disksprawl_sidebar_hidden'
+
+export interface ShellData {
+  directories: ReturnType<typeof useDirectories>
+  config: ReturnType<typeof useSettings>
+  volumes: VolumeSummary[]
+}
 
 function storedHidden(): boolean {
   try {
@@ -125,7 +132,9 @@ export function Shell({ banner }: { banner?: ReactNode }) {
         aria-label={t('sidebar.label')} inert={!visible} aria-hidden={!visible}>{menu}</aside>}
     <div className={`${styles.workspace} ${!compact && !hidden ? styles.withSidebar : ''}`}>
       <main id="content" tabIndex={-1} className={styles.main}>
-        <Suspense fallback={<p className="muted">{t('shell.loading')}</p>}><Outlet /></Suspense>
+        <Suspense fallback={<p className="muted">{t('shell.loading')}</p>}>
+          <Outlet context={{ directories, config, volumes } satisfies ShellData} />
+        </Suspense>
       </main>
       {banner}
     </div>

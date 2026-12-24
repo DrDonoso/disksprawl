@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useNavigationType, useParams, useSearchParams } from 'react-router'
+import { useLocation, useNavigationType, useParams, useSearchParams } from 'react-router'
 import { ApiError, errorMessage } from '../api/client'
 import { useDownloadLog, useOverview, useRefreshDirectory, useScanNow, useScans, useSettings } from '../api/hooks'
 import type { DirectorySummaryOut, ScanOut } from '../api/schema.gen'
@@ -91,11 +91,30 @@ function Directory({ id }: { id: number }) {
   const [search, setSearch] = useSearchParams()
   const contents = useRef<HTMLElement>(null)
   const title = useRef<HTMLHeadingElement>(null)
+  const entryHash = useRef(useLocation().hash)
   const focusOnEntry = useRef(useNavigationType() !== 'POP')
   const loaded = Boolean(overview.data)
 
   useEffect(() => {
-    if (loaded && focusOnEntry.current) title.current?.focus({ preventScroll: true })
+    if (!loaded) return
+    // The router can reach a fragment before the directory and its sections have loaded.
+    const section = entryHash.current === '#history' ? document.getElementById('history')
+      : entryHash.current === '#contents' ? contents.current : null
+    if (!section) {
+      if (focusOnEntry.current) title.current?.focus({ preventScroll: true })
+      return
+    }
+    section.focus({ preventScroll: true })
+    section.scrollIntoView?.({ block: 'start' })
+    if (entryHash.current !== '#history') return
+    // The treemap above History and the charts themselves fill in independently.
+    const observer = new ResizeObserver(() => {
+      if (document.activeElement === section) section.scrollIntoView?.({ block: 'start' })
+      else observer.disconnect()
+    })
+    if (contents.current) observer.observe(contents.current)
+    observer.observe(section)
+    return () => observer.disconnect()
   }, [loaded])
 
   // A scan chosen in the history (null: the latest) goes to the treemap, and so do the page and

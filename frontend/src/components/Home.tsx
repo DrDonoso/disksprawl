@@ -1,21 +1,33 @@
-import { Navigate } from 'react-router'
+import { Navigate, useLocation, useOutletContext } from 'react-router'
 import { errorMessage } from '../api/client'
-import { useDirectories } from '../api/hooks'
 import { useI18n } from '../i18n'
+import { Dashboard } from './Dashboard'
 import { Icon } from './Icon'
-import { useSettingsTarget } from './Shell'
+import { useSettingsTarget, type ShellData } from './Shell'
 import { Notice } from './ui'
 import styles from './Home.module.css'
 
-/** `/`: the first directory, or a welcome that leads to adding one. */
+/** The server overview, or a welcome that leads to adding the first directory. */
 export function Home() {
   const { t } = useI18n()
-  const directories = useDirectories()
+  const { directories, config, volumes } = useOutletContext<ShellData>()
+  const { search, hash } = useLocation()
   const [, openSettings] = useSettingsTarget()
   if (directories.isPending) return <p className="muted">{t('shell.loading')}</p>
-  if (directories.error) return <Notice error>{errorMessage(directories.error)}</Notice>
+  if (directories.error) return <Notice error>{errorMessage(directories.error)} <button type="button"
+    className="button secondary small" onClick={() => void directories.refetch()}>{t('common.retry')}</button></Notice>
   const first = directories.data.items[0]
-  if (first) return <Navigate to={`/directories/${first.directory.id}${window.location.search}`} replace />
+  if (first) {
+    // Older links could target the first directory's explorer through the root URL.
+    const params = new URLSearchParams(search)
+    if (['scan', 'from', 'view', 'path'].some(key => params.has(key))) {
+      return <Navigate to={{ pathname: `/directories/${first.directory.id}`, search, hash }} replace />
+    }
+    if (config.isPending) return <p className="muted">{t('shell.loading')}</p>
+    if (config.error) return <Notice error>{errorMessage(config.error)} <button type="button"
+      className="button secondary small" onClick={() => void config.refetch()}>{t('common.retry')}</button></Notice>
+    return <Dashboard items={directories.data.items} volumes={volumes} settings={config.data} />
+  }
   return <section className={`card ${styles.welcome}`}>
     <img src="/icon.svg" alt="" width={64} height={64} />
     <h1>{t('home.title')}</h1>

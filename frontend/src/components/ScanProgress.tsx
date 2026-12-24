@@ -2,7 +2,8 @@ import { useCancelScan } from '../api/hooks'
 import { errorMessage } from '../api/client'
 import type { ProgressOut } from '../api/schema.gen'
 import { useI18n } from '../i18n'
-import { formatBytes, formatDuration, formatNumber, formatOrdinal, formatPercent } from '../lib/format'
+import { formatBytes, formatDuration, formatNumber, formatPercent } from '../lib/format'
+import { progressPhase } from '../lib/messages'
 import { Bar, Notice } from './ui'
 import styles from './ScanProgress.module.css'
 
@@ -11,10 +12,7 @@ export function ScanProgress({ progress }: { progress: ProgressOut }) {
   const { t } = useI18n()
   const cancel = useCancelScan()
   const queued = progress.status === 'queued'
-  const phase = queued
-    ? t('progress.queued', { position: formatOrdinal(progress.position ?? 1) })
-    : progress.phase === 'saving' ? t('progress.saving')
-      : progress.phase === 'finishing' ? t('progress.finishing') : t('progress.scanning')
+  const phase = progressPhase(progress)
   const percent = progress.percent
   const estimate = percent !== null
     ? [

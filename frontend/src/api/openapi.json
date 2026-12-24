@@ -283,6 +283,30 @@
         "title": "CronPreviewOut",
         "type": "object"
       },
+      "DashboardOut": {
+        "properties": {
+          "forecasts": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CapacityForecastOut"
+            },
+            "title": "Forecasts",
+            "type": "object"
+          },
+          "previous": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PreviousScanOut"
+            },
+            "title": "Previous",
+            "type": "object"
+          }
+        },
+        "required": [
+          "previous",
+          "forecasts"
+        ],
+        "title": "DashboardOut",
+        "type": "object"
+      },
       "DiffChangeOut": {
         "properties": {
           "after": {
@@ -919,6 +943,44 @@
           "ids"
         ],
         "title": "OrderIn",
+        "type": "object"
+      },
+      "PreviousScanOut": {
+        "properties": {
+          "error_count": {
+            "title": "Error Count",
+            "type": "integer"
+          },
+          "finished_at": {
+            "format": "date-time",
+            "title": "Finished At",
+            "type": "string"
+          },
+          "has_detail": {
+            "title": "Has Detail",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "options": {
+            "$ref": "#/components/schemas/ScanOptions"
+          },
+          "total_bytes": {
+            "title": "Total Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "finished_at",
+          "total_bytes",
+          "error_count",
+          "options",
+          "has_detail"
+        ],
+        "title": "PreviousScanOut",
         "type": "object"
       },
       "ProgressOut": {
@@ -2045,6 +2107,24 @@
           }
         },
         "summary": "Cron Preview"
+      }
+    },
+    "/api/dashboard": {
+      "get": {
+        "operationId": "dashboard_api_dashboard_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Dashboard"
       }
     },
     "/api/directories": {

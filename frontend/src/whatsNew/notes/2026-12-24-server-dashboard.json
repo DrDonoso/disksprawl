@@ -1,0 +1,11 @@
+{
+  "kind": "new",
+  "en": {
+    "title": "See the whole server on Home",
+    "body": "Check space and forecasts for each volume, review scan issues and see which directories grew or shrank most. Home also shows running, queued and upcoming scans and updates when a scan finishes."
+  },
+  "es": {
+    "title": "Consulta todo el servidor en Inicio",
+    "body": "Consulta el espacio y la previsión de cada volumen, revisa las incidencias y descubre qué directorios han crecido o disminuido más. Inicio también muestra los escaneos en marcha, en cola y programados, y se actualiza al terminar un escaneo."
+  }
+}

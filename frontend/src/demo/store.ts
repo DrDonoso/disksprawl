@@ -5,7 +5,7 @@
  */
 import { Cron } from 'croner'
 import type {
-  BrowseOut, CapacityForecastOut, CapacityHistoryOut, CapacityOut, CronPreviewOut, DiffChangeOut, DiffOut, DirectoryIn,
+  BrowseOut, CapacityForecastOut, CapacityHistoryOut, CapacityOut, CronPreviewOut, DashboardOut, DiffChangeOut, DiffOut, DirectoryIn,
   DirectoryOut, DirectorySummaryOut, EngineOut, ForecastTargetOut, ProgressOut, ScanOut, SettingsIn, SettingsOut,
   TreeOut, WhatsNewOut, WhatsNewSeenIn,
 } from '../api/schema.gen'
@@ -217,8 +217,12 @@ export class DemoStore {
     return { total: spec.total, used, free: spec.total - used }
   }
 
+  private measuredAt(): number {
+    return Math.floor(this.clock() / SAMPLE_EVERY) * SAMPLE_EVERY
+  }
+
   private capacity(entry: DemoDirectory): CapacityOut {
-    const measured = Math.floor(this.clock() / SAMPLE_EVERY) * SAMPLE_EVERY
+    const measured = this.measuredAt()
     const { total, used, free } = this.volumeAt(entry.model.volume, measured)
     return {
       total, used, free, percent: percentOf(used, free), measured_at: iso(measured),
@@ -261,7 +265,7 @@ export class DemoStore {
 
   capacityHistory(id: number, days: number): CapacityHistoryOut {
     const entry = this.get(id)
-    const end = Math.floor(this.clock() / SAMPLE_EVERY) * SAMPLE_EVERY
+    const end = this.measuredAt()
     const begin = Math.max(end - days * DAY, Date.parse(entry.directory.created_at))
     const step = Math.max(SAMPLE_EVERY, Math.ceil((end - begin) / 400 / SAMPLE_EVERY) * SAMPLE_EVERY)
     const point = (time: number) => {
@@ -581,6 +585,25 @@ export class DemoStore {
     return [...this.directories]
       .sort((a, b) => a.directory.position - b.directory.position || a.directory.id - b.directory.id)
       .map(entry => this.summary(entry.directory.id))
+  }
+
+  dashboard(): DashboardOut {
+    this.tick()
+    const previous: DashboardOut['previous'] = {}
+    const forecasts: DashboardOut['forecasts'] = {}
+    const volumes = new Map<string, number>()
+    for (const { directory, model } of this.directories) {
+      volumes.set(model.volume, Math.min(directory.id, volumes.get(model.volume) ?? directory.id))
+      const [latest, before] = this.completed(directory.id)
+      if (!latest?.started_at || !before?.started_at || !latest.finished_at || !before.finished_at
+        || latest.total_bytes === null || before.total_bytes === null
+        || latest.started_at < directory.updated_at || before.started_at < directory.updated_at) continue
+      const { id, finished_at, total_bytes, error_count, options } = before
+      previous[latest.id] = { id, finished_at, total_bytes, error_count, options, has_detail: this.settings.keep_scans >= 2 }
+    }
+    const end = this.measuredAt()
+    for (const [volume, id] of volumes) forecasts[id] = this.capacityForecast(volume, end)
+    return { previous, forecasts }
   }
 
   /** The demo's /data: the four directories' folders plus a few more. */

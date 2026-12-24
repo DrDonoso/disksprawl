@@ -1,12 +1,14 @@
 """Directories, settings, schedules and the folder picker through the API."""
 
 import os
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
-from conftest import WRITE, add_directory
+from conftest import OPTIONS, WRITE, add_directory, new_directory, record
 from fastapi.testclient import TestClient
 
+from disksprawl.db import Directory, Scan, transaction, utcnow
 from disksprawl.engines import EngineInfo
 
 
@@ -101,6 +103,54 @@ def test_order_and_shared_volumes(client: TestClient, scan_root: Path) -> None:
     assert {ref["name"] for ref in items[0]["capacity"]["shared_with"]} == {"a", "b"}
     bad = client.put("/api/directories/order", json={"ids": ids[:2]}, headers=WRITE)
     assert bad.json()["code"] == "invalid_order"
+
+
+def test_dashboard_pairs_the_latest_completions_even_after_a_failure(
+    client: TestClient, tmp_path: Path
+) -> None:
+    directory = new_directory(client, "Media")
+    assert client.get("/api/dashboard").json() == {"previous": {}, "forecasts": {}}
+    record(client, directory, {"": 500}, tmp_path)
+    before = record(client, directory, {"": 0}, tmp_path)
+    after = record(client, directory, {"": 200}, tmp_path)
+    other = new_directory(client, "Photos")
+    record(client, other, {"": 300}, tmp_path)
+    sessions = client.app.state.sessions  # type: ignore[attr-defined]
+    with transaction(sessions) as db:
+        previous, latest = db.get(Scan, before), db.get(Scan, after)
+        assert previous and latest
+        previous.finished_at = latest.finished_at = utcnow()
+        previous.has_detail = False
+        db.add(Scan(directory_id=directory, status="failed", trigger="manual", engine="native",
+                    options=OPTIONS, finished_at=utcnow()))
+    result = client.get("/api/dashboard").json()
+    assert list(result["previous"]) == [str(after)]
+    baseline = result["previous"][str(after)]
+    assert baseline["id"] == before and baseline["total_bytes"] == 0
+    assert not baseline["has_detail"] and baseline["options"] == OPTIONS
+
+    with transaction(sessions) as db:
+        previous = db.get(Scan, before)
+        assert previous
+        previous.total_bytes = None
+    # Don't fall back to the third most recent scan.
+    assert client.get("/api/dashboard").json()["previous"] == {}
+
+
+def test_dashboard_needs_two_scans_started_after_an_edit(client: TestClient, tmp_path: Path) -> None:
+    directory = new_directory(client, "Media")
+    record(client, directory, {"": 500}, tmp_path)
+    spanning = record(client, directory, {"": 750}, tmp_path)
+    with transaction(client.app.state.sessions) as db:  # type: ignore[attr-defined]
+        edited, scan = db.get(Directory, directory), db.get(Scan, spanning)
+        assert edited and scan
+        edited.updated_at = utcnow()
+        scan.started_at = edited.updated_at - timedelta(seconds=1)
+        scan.finished_at = edited.updated_at
+    first = record(client, directory, {"": 100}, tmp_path)
+    assert client.get("/api/dashboard").json()["previous"] == {}
+    second = record(client, directory, {"": 200}, tmp_path)
+    assert client.get("/api/dashboard").json()["previous"][str(second)]["id"] == first
 
 
 def test_settings(client: TestClient) -> None:
