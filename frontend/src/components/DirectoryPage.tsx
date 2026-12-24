@@ -128,6 +128,7 @@ function Directory({ id }: { id: number }) {
       if (compare) {
         next.set('view', 'changes')
         next.delete('path')
+        next.delete('folder')
       }
       return next
     }, { preventScrollReset: true })

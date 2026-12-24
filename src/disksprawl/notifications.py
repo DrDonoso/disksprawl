@@ -11,7 +11,8 @@ pauses its notifications until it signs in there again.
 
 1. Each finished scan not dealt with yet is queued (`push_messages`) for every device that wants
    it: the end of the scans started with "Scan now", the end of the scheduled ones, and failed or
-   interrupted scans. Cancelled scans tell nobody.
+   interrupted scans. Completed scans also evaluate folder rules independently of those choices.
+   Cancelled scans tell nobody.
 2. The level of each volume (below the warning threshold, warning or critical, as the volume bars
    of the interface show it) is compared with the one each device was last told about: a higher
    level is queued; dropping more than HYSTERESIS points below a threshold lowers it silently.
@@ -41,9 +42,18 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session, sessionmaker
 
-from . import capacity, forecast, queries, settings_store, webpush
+from . import capacity, forecast, growth, queries, settings_store, webpush
 from .config import Settings
-from .db import Directory, ForecastWindow, PushMessage, PushSubscription, Scan, transaction, utcnow
+from .db import (
+    Directory,
+    ForecastWindow,
+    GrowthRule,
+    PushMessage,
+    PushSubscription,
+    Scan,
+    transaction,
+    utcnow,
+)
 from .errors import AppError
 from .schemas import ForecastTargetOut, PushPreferencesIn, PushPreferencesOut, PushSubscriptionIn
 
@@ -94,6 +104,10 @@ class Texts:
     usage: str
     forecast: dict[str, str]
     projection: str
+    folder_size: str
+    folder_growth: str
+    size_range: str
+    rule_limit: str
     percent: str
     more: tuple[str, str]
     conjunction: str
@@ -140,6 +154,10 @@ TEXTS: dict[str, Texts] = {
             "full": "Volume forecast: out of space",
         },
         projection="{names}: at this rate, the volume could reach {percent} in about {duration}.",
+        folder_size="Folder size: {size}",
+        folder_growth="A folder grew by {change}",
+        size_range="From {before} to {after}.",
+        rule_limit="Rule limit: {limit}.",
         percent="{value}%",
         more=("{names} and {count} more", "{names} and {count} more"),
         conjunction="and",
@@ -183,6 +201,10 @@ TEXTS: dict[str, Texts] = {
             "full": "Previsión del volumen: sin espacio",
         },
         projection="{names}: a este ritmo, el volumen podría llegar al {percent} en aproximadamente {duration}.",
+        folder_size="Tamaño de la carpeta: {size}",
+        folder_growth="Una carpeta ha crecido {change}",
+        size_range="De {before} a {after}.",
+        rule_limit="Límite de la regla: {limit}.",
         percent="{value}\u00a0%",
         more=("{names} y {count} más", "{names} y {count} más"),
         conjunction="y",
@@ -311,13 +333,50 @@ def notification(
 
 
 def subject_of(kind: str, directory_id: int | None, payload: dict[str, Any] | None) -> str:
-    """What a notification is about, as its tag and its topic: a directory's scans, or a volume.
-    On a device, and at its push service, a newer notification about it replaces an older one."""
+    """Tag and topic: newer scan summaries and volume readings replace older ones. A rule
+    event has its own topic so retries replace it, but another rule or scan doesn't."""
     if kind == "capacity":
         return f"volume-{(payload or {}).get('volume', '')}"
     if kind == "forecast":
         return f"forecast-{(payload or {}).get('volume', '')}"
+    if kind == "growth" and payload is not None:
+        return f"growth-{payload['rule_id']}-{payload['scan_id']}"
     return f"scan-{directory_id}"
+
+
+def growth_message(
+    rule: GrowthRule, payload: dict[str, Any], origin: str, locale: str
+) -> dict[str, Any]:
+    """The sizes and actual scan dates; only the signed-in explorer resolves the folder."""
+    texts = texts_of(locale)
+    before, after = payload["before"], payload["after"]
+    amount = number(rule.amount, 0, texts)
+    limit = texts.percent.format(value=amount) if rule.unit == "%" else f"{amount}{NBSP}{rule.unit}"
+    date = "%d/%m/%Y %H:%M UTC"
+    dates = datetime.fromisoformat(payload["finished_at"]).strftime(date)
+    path = f"/directories/{rule.directory_id}?scan={payload['scan_id']}"
+    sentences = []
+    if before is None:
+        title = texts.folder_size.format(size=format_bytes(after, texts))
+    else:
+        change = after - before
+        value = (
+            texts.percent.format(value=number(change * 100 / before, 2, texts))
+            if rule.unit == "%" else format_bytes(change, texts)
+        )
+        title = texts.folder_growth.format(change=value)
+        sentences.append(texts.size_range.format(
+            before=format_bytes(before, texts), after=format_bytes(after, texts),
+        ))
+        dates = datetime.fromisoformat(payload["from_finished_at"]).strftime(date) + " → " + dates
+        path += f"&view=changes&from={payload['from_scan_id']}"
+    if payload["folder_id"] is not None:
+        path += f"&folder={payload['folder_id']}"
+    sentences.extend((texts.rule_limit.format(limit=limit), dates))
+    return notification(
+        origin, locale, title=title, body=" ".join(sentences), path=path + "#contents",
+        tag=subject_of("growth", None, payload),
+    )
 
 
 def scan_message(
@@ -473,6 +532,8 @@ def wants(device: PushSubscription, kind: str, trigger: str | None = None) -> bo
         return device.notify_failed_scans
     if kind == "forecast":
         return device.forecast_lead_days > 0
+    if kind == "growth":
+        return device.notify_growth_alerts
     return kind == "capacity" and device.notify_capacity
 
 
@@ -493,6 +554,7 @@ def preferences_out(device: PushSubscription) -> PushPreferencesOut:
         scheduled_scans=device.notify_scheduled_scans,
         failed_scans=device.notify_failed_scans,
         capacity=device.notify_capacity,
+        growth_alerts=device.notify_growth_alerts,
         forecast_lead_days=device.forecast_lead_days,
     )
 
@@ -516,6 +578,7 @@ def subscribe(
         notify_scheduled_scans=False,
         notify_failed_scans=True,
         notify_capacity=True,
+        notify_growth_alerts=False,
         capacity_levels={},
         forecast_lead_days=0,
         forecast_windows={},
@@ -563,6 +626,12 @@ def choose(db: Session, body: PushPreferencesIn) -> PushPreferencesOut:
         if not body.capacity:
             # Turned on again, they start by telling the volumes already full.
             device.capacity_levels = {}
+    if body.growth_alerts is not None:
+        device.notify_growth_alerts = body.growth_alerts
+        if not body.growth_alerts:
+            db.execute(delete(PushMessage).where(
+                PushMessage.subscription_id == device.id, PushMessage.kind == "growth",
+            ))
     if body.forecast_lead_days is not None:
         device.forecast_lead_days = body.forecast_lead_days
         if not body.forecast_lead_days:
@@ -688,7 +757,8 @@ class Notifier:
             self.deliver(moment, notices)
 
     def queue_scans(self, now: datetime) -> None:
-        with transaction(self.sessions) as db:
+        # Resolve stored folders and baselines before taking SQLite's writer.
+        with transaction(self.sessions) as db, db.no_autoflush:
             scans = db.scalars(
                 select(Scan)
                 .where(Scan.notified.is_(False), Scan.status.in_(FINISHED))
@@ -697,6 +767,7 @@ class Notifier:
             if not scans:
                 return
             devices = self.devices(db)
+            listeners = [device for device in devices if wants(device, "growth")]
             for scan in scans:
                 kind = scan_kind(scan)
                 for device in devices:
@@ -709,6 +780,14 @@ class Notifier:
                                 created_at=now,
                             )
                         )
+                if scan.status == "completed":
+                    for rule_id, evidence in growth.events(db, scan):
+                        payload = {"rule_id": rule_id, **evidence.model_dump(mode="json")}
+                        for device in listeners:
+                            db.add(PushMessage(
+                                subscription_id=device.id, kind="growth", scan_id=scan.id,
+                                payload=payload, created_at=now,
+                            ))
                 scan.notified = True
 
     def queue_capacity(self, now: datetime) -> dict[str, Advance]:
@@ -803,7 +882,15 @@ class Notifier:
     ) -> Outgoing | None:
         """The notification of a queued message for its device, or None when there is nothing to
         tell any more: the device no longer wants it, or its scan or directories are gone."""
-        if message.kind in ("capacity", "forecast"):
+        urgency: webpush.Urgency = "normal"
+        if message.kind == "growth":
+            if not wants(device, "growth") or message.payload is None:
+                return None
+            rule = db.get(GrowthRule, message.payload["rule_id"])
+            if rule is None or not rule.enabled:
+                return None
+            content = growth_message(rule, message.payload, device.origin, device.locale)
+        elif message.kind in ("capacity", "forecast"):
             if not wants(device, message.kind):
                 return None
             payload = message.payload or {}
@@ -829,7 +916,6 @@ class Notifier:
             if not present:
                 return None
             labels = [names[item] for item in present]
-            urgency: webpush.Urgency = "normal"
             if notice is not None and notice.remaining is not None:
                 texts = texts_of(device.locale)
                 seconds = notice.remaining.total_seconds()
@@ -849,7 +935,6 @@ class Notifier:
                 content = capacity_message(payload, labels, present[0], device.origin, device.locale)
                 if payload.get("level") == "critical":
                     urgency = "high"
-            topic = content["notification"]["tag"]
         else:
             scan = db.get(Scan, message.scan_id) if message.scan_id is not None else None
             directory = db.get(Directory, scan.directory_id) if scan is not None else None
@@ -866,8 +951,6 @@ class Notifier:
                 .limit(1)
             )
             content = scan_message(scan, directory.name, previous, device.origin, device.locale)
-            urgency = "normal"
-            topic = content["notification"]["tag"]
         return Outgoing(
             message_id=message.id,
             device_id=device.id,
@@ -876,7 +959,7 @@ class Notifier:
             message=content,
             ttl=ttl,
             urgency=urgency,
-            topic=topic,
+            topic=content["notification"]["tag"],
         )
 
     def send(self, item: Outgoing) -> webpush.Outcome:

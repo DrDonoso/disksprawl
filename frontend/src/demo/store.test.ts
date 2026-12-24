@@ -89,6 +89,26 @@ describe('the synthetic data', () => {
     expect(() => demo.tree(1, old?.id ?? 0, '')).toThrow(DemoError)
   })
 
+  test('growth previews use real stored dates, including the weekly baseline and unavailable detail', () => {
+    const { demo } = store()
+    const body = { ...demo.growthRules()[0].rule, path: 'Movies', amount: 25 }
+    const { evaluation, id } = demo.saveGrowthRule(body)
+    const pair = demo.diff(1, evaluation.from_scan_id, evaluation.scan_id, '', evaluation.folder_id)
+    expect(pair.path).toBe('Movies')
+    expect(pair.before).toBe(evaluation.before)
+    expect(pair.after).toBe(evaluation.after)
+    expect(evaluation.status).toBe('exceeded')
+    const weekly = demo.previewGrowth({ ...body, period: 'week' })
+    expect(weekly.from_finished_at).toBe(demo.scanList(1, null, 8)[7].finished_at)
+    demo.settings.keep_scans = 2
+    expect(demo.previewGrowth({ ...body, period: 'week' }).status).toBe('missing_detail')
+    expect(() => demo.saveGrowthRule({ ...body, amount: 0 }, id)).toThrow('invalid_request')
+    expect(() => demo.saveGrowthRule({ ...body, condition: 'size', period: null, unit: '%' }, id)).toThrow('invalid_request')
+    expect(() => demo.saveGrowthRule({ ...body, path: 'Unknown' })).toThrow('folder_not_stored')
+    demo.remove(1)
+    expect(demo.growthRules().some(item => item.rule.directory_id === 1)).toBe(false)
+  })
+
   test('looks the same at any time of day', () => {
     // While a scheduled scan of Documents runs (every 6 hours), and once the daily scan of Media
     // has finished: the latest attempt of Documents still failed, and the film still shows up as

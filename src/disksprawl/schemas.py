@@ -4,7 +4,14 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 from . import webpush
 
@@ -304,6 +311,60 @@ class DashboardOut(Contract):
     forecasts: dict[int, CapacityForecastOut]
 
 
+BYTE_UNITS = {unit: 1024**power for power, unit in enumerate(("B", "KiB", "MiB", "GiB", "TiB", "PiB"))}
+
+
+class GrowthRuleIn(Input):
+    directory_id: int = Field(strict=True, ge=1, le=2**53 - 1)
+    path: str = Field(max_length=65536)
+    condition: Literal["size", "growth"]
+    amount: int = Field(strict=True, ge=1, le=2**53 - 1)
+    unit: Literal["B", "KiB", "MiB", "GiB", "TiB", "PiB", "%"]
+    period: Literal["previous", "week"] | None
+    enabled: bool = Field(strict=True)
+
+    @field_validator("path")
+    @classmethod
+    def relative_folder(cls, value: str) -> str:
+        if "\0" in value or (value and any(part in ("", ".", "..") for part in value.split("/"))):
+            raise ValueError("folder_not_stored")
+        return value
+
+    @model_validator(mode="after")
+    def valid_limit(self) -> "GrowthRuleIn":
+        if self.condition == "size" and (self.period is not None or self.unit == "%"):
+            raise ValueError("invalid_size_limit")
+        if self.condition == "growth" and self.period is None:
+            raise ValueError("missing_period")
+        if self.unit != "%" and self.amount * BYTE_UNITS[self.unit] >= 2**63:
+            raise ValueError("invalid_limit")
+        return self
+
+
+class GrowthEvaluationOut(Contract):
+    status: Literal[
+        "exceeded", "within", "no_scan", "no_baseline", "incomplete", "incompatible",
+        "missing_detail", "missing_folder", "zero_baseline",
+    ]
+    scan_id: int | None = None
+    finished_at: datetime | None = None
+    from_scan_id: int | None = None
+    from_finished_at: datetime | None = None
+    folder_id: int | None = None
+    before: int | None = None
+    after: int | None = None
+
+
+class GrowthRuleOut(Contract):
+    id: int
+    rule: GrowthRuleIn
+    evaluation: GrowthEvaluationOut
+
+
+class GrowthRuleListOut(Contract):
+    items: list[GrowthRuleOut]
+
+
 class SettingsIn(Input):
     capacity_interval_minutes: int = Field(ge=1, le=1440)
     keep_scans: int = Field(ge=1, le=1000)
@@ -428,6 +489,7 @@ class PushPreferencesOut(Contract):
     scheduled_scans: bool
     failed_scans: bool
     capacity: bool
+    growth_alerts: bool
     # Independent of observed threshold alerts. Zero disables advance warnings.
     forecast_lead_days: int
 
@@ -440,4 +502,5 @@ class PushPreferencesIn(Input):
     scheduled_scans: bool | None = None
     failed_scans: bool | None = None
     capacity: bool | None = None
+    growth_alerts: bool | None = Field(default=None, strict=True)
     forecast_lead_days: int | None = Field(default=None, strict=True, ge=0, le=365)

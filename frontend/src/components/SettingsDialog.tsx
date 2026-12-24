@@ -7,6 +7,7 @@ import { useI18n } from '../i18n'
 import { scheduleText } from '../lib/schedule'
 import { DirectoryForm } from './DirectoryForm'
 import { GeneralSettings } from './GeneralSettings'
+import { GrowthRules } from './GrowthRules'
 import { Icon } from './Icon'
 import { NotificationSettings } from './NotificationSettings'
 import { Notice } from './ui'
@@ -84,6 +85,7 @@ export function SettingsDialog({ target, onNavigate, onClose }: {
   const dirty = useRef({ directory: false, general: false })
   const directoryDirty = useCallback((value: boolean) => { dirty.current.directory = value }, [])
   const generalDirty = useCallback((value: boolean) => { dirty.current.general = value }, [])
+  const [ruleDirty, setRuleDirty] = useState(false)
   const scan = useScanNow()
   const [created, setCreated] = useState<number | null>(null)
   useEffect(() => {
@@ -93,14 +95,14 @@ export function SettingsDialog({ target, onNavigate, onClose }: {
     }
   }, [tab, target, directoryDirty])
 
-  // Switching tabs keeps both forms mounted. Closing the dialog or replacing a draft does not.
+  // Keep drafts when switching tabs, but not when closing the dialog.
   const blocker = useBlocker(({ nextLocation }) => {
     const next = new URLSearchParams(nextLocation.search).get('settings')
-    if (!next) return dirty.current.general || dirty.current.directory
+    if (!next) return dirty.current.general || dirty.current.directory || ruleDirty
     return dirty.current.directory && next !== String(directory) && next !== 'general' && next !== 'notifications'
   })
   useBeforeUnload(event => {
-    if (dirty.current.directory || dirty.current.general) event.preventDefault()
+    if (dirty.current.directory || dirty.current.general || ruleDirty) event.preventDefault()
   })
 
   function done(saved: number | null, startScan = false) {
@@ -116,7 +118,7 @@ export function SettingsDialog({ target, onNavigate, onClose }: {
   }
 
   return <ModalOverlay isOpen isDismissable onOpenChange={open => { if (!open) onClose() }} className={styles.overlay}>
-    <Modal className={styles.modal}>
+    <Modal className={styles.modal} data-notifications={tab === 'notifications'}>
       <Dialog className={styles.dialog} aria-labelledby="settings-title">
         <div className={styles.titleBar}>
           <Heading slot="title" id="settings-title">{t('settings.title')}</Heading>
@@ -142,7 +144,10 @@ export function SettingsDialog({ target, onNavigate, onClose }: {
                 : <DirectoryList onNavigate={onNavigate} />}
           </TabPanel>
           <TabPanel id="general" shouldForceMount className={styles.panel}><GeneralSettings onDirty={generalDirty} /></TabPanel>
-          <TabPanel id="notifications" className={styles.panel}><NotificationSettings /></TabPanel>
+          <TabPanel id="notifications" shouldForceMount={ruleDirty} className={styles.panel}>
+            <NotificationSettings />
+            <GrowthRules onDirty={setRuleDirty} />
+          </TabPanel>
         </Tabs>
         {blocker.state === 'blocked' && <ModalOverlay isOpen isDismissable className={styles.overlay}
           onOpenChange={open => { if (!open) blocker.reset() }}>

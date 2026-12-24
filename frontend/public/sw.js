@@ -32,9 +32,9 @@ async function show(data) {
     return
   }
   const { title, navigate, ...options } = notification
-  // A newer notification about the same directory or volume replaces the older one (same tag):
-  // it must still sound, as the first one did.
-  const renotify = typeof options.tag === 'string' && options.tag !== ''
+  // A new scan or volume reading replaces the previous one and should still sound. Folder
+  // alerts have one tag per rule and scan: a replacement is a retry of the very same event.
+  const renotify = typeof options.tag === 'string' && options.tag !== '' && !options.tag.startsWith('growth-')
   await self.registration.showNotification(title, { ...options, renotify, data: { navigate } })
 }
 

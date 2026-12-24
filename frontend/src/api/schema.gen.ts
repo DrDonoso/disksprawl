@@ -163,6 +163,37 @@ export interface ForecastTargetOut {
   status: 'reached' | 'estimated' | 'unavailable' | 'awaiting_reading' | 'too_far'
 }
 
+export interface GrowthEvaluationOut {
+  after: number | null
+  before: number | null
+  finished_at: string | null
+  folder_id: number | null
+  from_finished_at: string | null
+  from_scan_id: number | null
+  scan_id: number | null
+  status: 'exceeded' | 'within' | 'no_scan' | 'no_baseline' | 'incomplete' | 'incompatible' | 'missing_detail' | 'missing_folder' | 'zero_baseline'
+}
+
+export interface GrowthRuleIn {
+  amount: number
+  condition: 'size' | 'growth'
+  directory_id: number
+  enabled: boolean
+  path: string
+  period: 'previous' | 'week' | null
+  unit: 'B' | 'KiB' | 'MiB' | 'GiB' | 'TiB' | 'PiB' | '%'
+}
+
+export interface GrowthRuleListOut {
+  items: GrowthRuleOut[]
+}
+
+export interface GrowthRuleOut {
+  evaluation: GrowthEvaluationOut
+  id: number
+  rule: GrowthRuleIn
+}
+
 export interface HTTPValidationError {
   detail: ValidationError[]
 }
@@ -228,6 +259,7 @@ export interface PushPreferencesIn {
   endpoint: string
   failed_scans?: boolean | null
   forecast_lead_days?: number | null
+  growth_alerts?: boolean | null
   manual_scans?: boolean | null
   scheduled_scans?: boolean | null
 }
@@ -236,6 +268,7 @@ export interface PushPreferencesOut {
   capacity: boolean
   failed_scans: boolean
   forecast_lead_days: number
+  growth_alerts: boolean
   manual_scans: boolean
   scheduled_scans: boolean
 }

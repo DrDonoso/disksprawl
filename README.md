@@ -115,6 +115,9 @@ and exactly which folders grew or shrank between two scans. It only ever reads y
   critical threshold. Each device can also ask for [advance notice](docs/configuration.md#notifications)
   of the next limit. Notifications need DiskSprawl opened over HTTPS; on an iPhone or iPad, added
   to the Home Screen.
+- **[Growth alerts](docs/configuration.md#growth-alerts)** for a directory or stored subfolder,
+  even if everything around it shrinks. Set a size limit or compare growth in bytes or percent
+  against the previous scan or a week earlier. Open the alert to see the scans behind it.
 - The whole width of the window, from a phone to an ultrawide screen: on wide screens the treemap
   grows and its table and the latest scans move beside it.
 

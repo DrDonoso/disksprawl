@@ -15,7 +15,7 @@ const ENDPOINT = 'https://fcm.googleapis.com/fcm/send/device-1'
 const DEVICE = 'Notifications on this device'
 const CHOICES = 'Notify me when'
 const DEFAULTS: PushPreferencesOut = {
-  manual_scans: true, scheduled_scans: false, failed_scans: true, capacity: true, forecast_lead_days: 0,
+  manual_scans: true, scheduled_scans: false, failed_scans: true, capacity: true, forecast_lead_days: 0, growth_alerts: false,
 }
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.4 Mobile/15E148 Safari/604.1'
 
@@ -147,6 +147,11 @@ describe('the notifications of this device', () => {
     await user.click(scheduled)
     await waitFor(() => expect(sent.chosen).toEqual([{ endpoint, scheduled_scans: true }]))
     expect(scheduled).toBeChecked()
+    const growth = within(choices).getByRole('switch', { name: 'A folder exceeds a growth or size limit' })
+    expect(growth).not.toBeChecked()
+    await user.click(growth)
+    await waitFor(() => expect(sent.chosen.at(-1)).toEqual({ endpoint, growth_alerts: true }))
+    expect(growth).toBeChecked()
 
     await user.click(device)
     await waitFor(() => expect(device).not.toBeChecked())

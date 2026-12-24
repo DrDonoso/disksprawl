@@ -160,6 +160,24 @@ class ScanEntry(Base):
     dirs: Mapped[int]
 
 
+class GrowthRule(Base):
+    __tablename__ = "growth_rules"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    directory_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("directories.id", ondelete="CASCADE"), index=True
+    )
+    # Relative to the directory (empty for its root). A PathNode can disappear with retention.
+    path: Mapped[str] = mapped_column(String(65536))
+    condition: Mapped[str] = mapped_column(String(10))
+    amount: Mapped[int]
+    unit: Mapped[str] = mapped_column(String(4))
+    period: Mapped[str | None] = mapped_column(String(10))
+    enabled: Mapped[bool]
+    last_scan_id: Mapped[int] = mapped_column(Integer)
+    breached: Mapped[bool] = mapped_column(default=False)
+
+
 class CapacitySample(Base):
     __tablename__ = "capacity_samples"
     __table_args__ = (Index("ix_capacity_directory_time", "directory_id", "measured_at"),)
@@ -221,6 +239,7 @@ class PushSubscription(Base):
     notify_scheduled_scans: Mapped[bool] = mapped_column(Boolean, default=False)
     notify_failed_scans: Mapped[bool] = mapped_column(Boolean, default=True)
     notify_capacity: Mapped[bool] = mapped_column(Boolean, default=True)
+    notify_growth_alerts: Mapped[bool] = mapped_column(default=False, server_default=false())
     # The level of each volume (by device id) this browser was last told about: "warning" or
     # "critical". A volume that is not listed is below the warning threshold.
     capacity_levels: Mapped[dict[str, str]] = mapped_column(JSON, default=dict)
@@ -237,7 +256,7 @@ class PushSubscription(Base):
 
 
 class PushMessage(Base):
-    """A notification still to send to one device: the end of a scan, or a volume that filled."""
+    """A notification still to send to one device."""
 
     __tablename__ = "push_messages"
     __table_args__ = (
@@ -249,12 +268,12 @@ class PushMessage(Base):
     subscription_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("push_subscriptions.id", ondelete="CASCADE")
     )
-    # scan_completed, scan_failed, capacity or forecast.
+    # scan_completed, scan_failed, capacity, forecast or growth.
     kind: Mapped[str] = mapped_column(String(20))
     scan_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("scans.id", ondelete="CASCADE")
     )
-    # What a capacity notification tells: the level, the directories on the volume, the use.
+    # Volume readings or the evidence for a folder alert, never a path.
     payload: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 

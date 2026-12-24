@@ -65,6 +65,15 @@ export function comparable(before: ComparisonScan, after: ComparisonScan): boole
     && a.excludes.length === b.excludes.length && a.excludes.every(pattern => b.excludes.includes(pattern))
 }
 
+/** Nearest scan within a day of the week mark. The list is newest first, including on ties. */
+export function weekEarlier<T extends Pick<ScanOut, 'finished_at'>>(shown: T | undefined, earlier: T[]) {
+  if (!shown?.finished_at) return
+  const target = Date.parse(shown.finished_at) - 7 * 86_400_000
+  const distance = (scan: T) => Math.abs(Date.parse(scan.finished_at ?? '') - target)
+  const closest = earlier.reduce<T | undefined>((best, scan) => !best || distance(scan) < distance(best) ? scan : best, undefined)
+  if (closest && distance(closest) <= 86_400_000) return closest
+}
+
 /** Missing detail is not proof a folder was deleted. */
 export function changeLines(before: number | null, after: number | null): [string, string] {
   const delta = (after ?? 0) - (before ?? 0)

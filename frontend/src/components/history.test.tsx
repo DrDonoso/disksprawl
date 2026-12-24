@@ -169,6 +169,19 @@ describe('comparison and history', () => {
 })
 
 describe('earlier scans in the treemap', () => {
+  test('an expired alert baseline never falls back to a more recent pair', async () => {
+    const [latest, , expired] = demo.scanList(1, null, 3)
+    const alert = demo.previewGrowth({
+      directory_id: 1, path: 'Movies', condition: 'growth', period: 'previous', amount: 25, unit: 'GiB', enabled: true,
+    })
+    demo.settings.keep_scans = 2
+    media(`?view=changes&scan=${latest.id}&from=${expired.id}&folder=${alert.folder_id}`)
+    expect(await screen.findByText('This scan no longer keeps its folders.')).toBeVisible()
+    expect(screen.queryByText(/Net change:/)).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Back to the latest scan' }))
+    expect(await screen.findByRole('region', { name: 'Folders in Media' })).toBeVisible()
+  })
+
   test('a date in the latest scans shows the folders of that scan, until going back to the latest one', async () => {
     const user = userEvent.setup()
     const [latest, previous] = demo.scanList(1, null, 10).filter(scan => scan.has_detail)

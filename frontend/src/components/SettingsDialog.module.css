@@ -20,6 +20,7 @@
 }
 
 .confirm { width: min(420px, 100%); }
+.modal[data-notifications='true'] { width: min(1000px, 100%); }
 
 .dialog {
   display: grid;

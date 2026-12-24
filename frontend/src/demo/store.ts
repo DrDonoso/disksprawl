@@ -6,9 +6,11 @@
 import { Cron } from 'croner'
 import type {
   BrowseOut, CapacityForecastOut, CapacityHistoryOut, CapacityOut, CronPreviewOut, DashboardOut, DiffChangeOut, DiffOut, DirectoryIn,
-  DirectoryOut, DirectorySummaryOut, EngineOut, ForecastTargetOut, ProgressOut, ScanOut, SettingsIn, SettingsOut,
-  TreeOut, WhatsNewOut, WhatsNewSeenIn,
+  DirectoryOut, DirectorySummaryOut, EngineOut, ForecastTargetOut, GrowthEvaluationOut, GrowthRuleIn,
+  GrowthRuleOut, ProgressOut, ScanOut, SettingsIn, SettingsOut, TreeOut, WhatsNewOut, WhatsNewSeenIn,
 } from '../api/schema.gen'
+import { comparable, weekEarlier } from '../lib/blocks'
+import { BYTE_UNITS, growthUnit, validAmount } from '../lib/growth'
 import {
   DAY, OTHER_FOLDERS, VOLUMES, allFolders, backupsModel, documentsModel, genericModel, leafSize, mediaModel, photosModel,
   snapshot, type Entry, type Model,
@@ -95,6 +97,8 @@ export class DemoStore {
   private scans: DemoScan[] = []
   private nextScanId = 1
   private nextDirectoryId = 1
+  private rules = new Map<number, GrowthRuleIn>()
+  private nextRuleId = 1
   private changes = 0
   private whatsNewSeen: string[] | null = null
   settings: Omit<SettingsOut, 'timezone'> = {
@@ -131,6 +135,12 @@ export class DemoStore {
     const photos = this.add({ ...base, name: 'Photos', path: '/data/photos', cron: '30 4 * * *', engine: 'native', threads: 2, pace: 'gentle' }, photosModel(now), year)
     const backups = this.add({ ...base, name: 'Backups', path: '/data/backups', cron: '0 5 * * 0', engine: 'ncdu', threads: 1, pace: 'balanced' }, backupsModel(now), year)
     const documents = this.add({ ...base, name: 'Documents', path: '/data/documents', cron: '0 */6 * * *', engine: 'du', threads: 1, pace: 'max', low_priority: false }, documentsModel(now), year)
+    this.rules.set(this.nextRuleId++, {
+      directory_id: media.directory.id, path: 'Downloads', condition: 'growth', amount: 50, unit: 'GiB', period: 'previous', enabled: true,
+    })
+    this.rules.set(this.nextRuleId++, {
+      directory_id: backups.directory.id, path: '', condition: 'size', amount: 4, unit: 'TiB', period: null, enabled: true,
+    })
     const r = random(7100)
     for (const { directory, model } of [media, photos, backups, documents]) {
       // Every scheduled run so far, with its random start and duration. Those still running now
@@ -498,11 +508,19 @@ export class DemoStore {
     return new Map([...all].filter(([path, entry]) => path === '' || entry.size >= minimum))
   }
 
-  tree(id: number, scanId: number | null, rawPath: string): TreeOut {
+  private folderPath(id: number, rawPath: string, folder: number | null): string {
+    if (folder === null) return cleanPath(rawPath)
+    if (rawPath) throw new DemoError('invalid_request')
+    const path = [...allFolders(this.get(id).model)][folder - 1]
+    if (!path) throw new DemoError('path_not_found', 404)
+    return path
+  }
+
+  tree(id: number, scanId: number | null, rawPath: string, folder: number | null = null): TreeOut {
     this.tick()
     this.get(id)
     const scan = this.detailedScan(id, scanId)
-    const path = cleanPath(rawPath)
+    const path = this.folderPath(id, rawPath, folder)
     const folders = this.folders(id, scan)
     const own = folders.get(path)
     if (!own) throw new DemoError('path_not_found', 404)
@@ -516,7 +534,7 @@ export class DemoStore {
     }
   }
 
-  diff(id: number, fromId: number | null, toId: number | null, rawPath: string): DiffOut {
+  diff(id: number, fromId: number | null, toId: number | null, rawPath: string, folder: number | null = null): DiffOut {
     this.tick()
     this.get(id)
     const after = this.detailedScan(id, toId)
@@ -527,7 +545,7 @@ export class DemoStore {
       if (!earlier.length) throw new DemoError('no_previous_scan', 404)
       before = earlier[0]
     }
-    const path = cleanPath(rawPath)
+    const path = this.folderPath(id, rawPath, folder)
     const old = this.folders(id, before)
     const now = this.folders(id, after)
     if (!old.has(path) && !now.has(path)) throw new DemoError('path_not_found', 404)
@@ -547,6 +565,73 @@ export class DemoStore {
       other_after: Math.max((afterTotal ?? 0) - children.reduce((sum, child) => sum + (child.after ?? 0), 0), 0),
       children, biggest: biggestChanges(old, now, path),
     }
+  }
+
+  // Folder rules: read the synthetic scan snapshots only. There is no push service in the demo.
+
+  growthRules(): GrowthRuleOut[] {
+    return [...this.rules].map(([id, rule]) => ({ id, rule: { ...rule }, evaluation: this.previewGrowth(rule) }))
+  }
+
+  previewGrowth(rule: GrowthRuleIn): GrowthEvaluationOut {
+    const id = rule.directory_id
+    if (!Number.isSafeInteger(id) || id < 1 || typeof rule.enabled !== 'boolean'
+      || typeof rule.path !== 'string' || rule.path.includes('\0') || rule.path.length > 65536
+      || (rule.path && rule.path.split('/').some(part => !part || part === '.' || part === '..'))
+      || !growthUnit(rule.unit) || !validAmount(rule.amount, rule.unit)
+      || !(rule.condition === 'size' && rule.period === null && rule.unit !== '%'
+        || rule.condition === 'growth' && (rule.period === 'previous' || rule.period === 'week'))
+      || Object.keys(rule).some(key => !['directory_id', 'path', 'condition', 'amount', 'unit', 'period', 'enabled'].includes(key))) {
+      throw new DemoError('invalid_request')
+    }
+    const { directory, last_scan: latest, last_attempt: failed } = this.summary(id)
+    const current = failed ?? latest
+    const result: GrowthEvaluationOut = {
+      status: current ? 'incomplete' : 'no_scan', scan_id: current?.id ?? null, finished_at: current?.finished_at ?? null,
+      from_scan_id: null, from_finished_at: null, folder_id: null, before: null, after: null,
+    }
+    if (!current || failed || current.error_count) return result
+    const earlier = this.completed(id).slice(1)
+    const baseline = rule.period === 'week' ? weekEarlier(current, earlier) : rule.period ? earlier[0] : undefined
+    if (baseline) {
+      result.from_scan_id = baseline.id
+      result.from_finished_at = baseline.finished_at
+    }
+    if (baseline?.error_count) return result
+    if (baseline && !this.detailed(id).includes(baseline)) return { ...result, status: 'missing_detail' }
+    if (!current.started_at || current.started_at < directory.updated_at
+      || (baseline && (!baseline.started_at || baseline.started_at < directory.updated_at || !comparable(baseline, current)))) {
+      return { ...result, status: 'incompatible' }
+    }
+    if (rule.period && !baseline) return { ...result, status: 'no_baseline' }
+    const size = (scan: DemoScan) => rule.path ? this.folders(id, scan).get(rule.path)?.size ?? null : scan.total_bytes
+    result.after = size(current)
+    result.before = baseline ? size(baseline) : null
+    if (result.after === null || (baseline && result.before === null)) return { ...result, status: 'missing_folder' }
+    if (rule.path) result.folder_id = [...allFolders(this.get(id).model)].indexOf(rule.path) + 1
+    const value = result.before === null ? result.after : result.after - result.before
+    if (rule.unit === '%') {
+      if (!result.before) return { ...result, status: 'zero_baseline' }
+      result.status = value * 100 > rule.amount * result.before ? 'exceeded' : 'within'
+    } else result.status = value > rule.amount * BYTE_UNITS[rule.unit] ? 'exceeded' : 'within'
+    return result
+  }
+
+  saveGrowthRule(rule: GrowthRuleIn, id?: number): GrowthRuleOut {
+    const previous = id === undefined ? undefined : this.rules.get(id)
+    if (id !== undefined && !previous) throw new DemoError('growth_rule_not_found', 404)
+    const evaluation = this.previewGrowth(rule)
+    if (rule.path && (rule.directory_id !== previous?.directory_id || rule.path !== previous.path)
+      && !this.detailed(rule.directory_id).some(scan => this.folders(rule.directory_id, scan).has(rule.path))) {
+      throw new DemoError('folder_not_stored', 422, { path: 'folder_not_stored' })
+    }
+    const key = id ?? this.nextRuleId++
+    this.rules.set(key, { ...rule })
+    return { id: key, rule, evaluation }
+  }
+
+  deleteGrowthRule(id: number) {
+    if (!this.rules.delete(id)) throw new DemoError('growth_rule_not_found', 404)
   }
 
   // Directories
@@ -697,6 +782,7 @@ export class DemoStore {
 
   remove(id: number) {
     this.get(id)
+    for (const [key, rule] of this.rules) if (rule.directory_id === id) this.rules.delete(key)
     this.directories = this.directories.filter(item => item.directory.id !== id)
     this.scans = this.scans.filter(scan => scan.directory_id !== id)
     this.tick()

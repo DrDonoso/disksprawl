@@ -45,7 +45,7 @@ def test_the_scan_logs_migration_goes_back(tmp_path: Path) -> None:
     assert "log_file" in columns()
 
 
-def test_forecasts_are_opt_in_and_downgrade_keeps_other_messages(tmp_path: Path) -> None:
+def test_alerts_are_opt_in_and_downgrade_keeps_other_messages(tmp_path: Path) -> None:
     path = tmp_path / "disksprawl.db"
     config = migration_config(path)
     command.upgrade(config, "0004")
@@ -63,12 +63,19 @@ def test_forecasts_are_opt_in_and_downgrade_keeps_other_messages(tmp_path: Path)
     command.upgrade(config, "head")
     with sqlite3.connect(path) as db:
         assert db.execute(
-            "SELECT notify_capacity, forecast_lead_days, forecast_windows FROM push_subscriptions"
-        ).fetchone() == (0, 0, "{}")
+            "SELECT notify_capacity, forecast_lead_days, forecast_windows, notify_growth_alerts "
+            "FROM push_subscriptions"
+        ).fetchone() == (0, 0, "{}", 0)
         db.execute(
             "INSERT INTO push_messages (subscription_id, kind, created_at) "
-            "VALUES (1, 'forecast', CURRENT_TIMESTAMP)"
+            "VALUES (1, 'forecast', CURRENT_TIMESTAMP), (1, 'growth', CURRENT_TIMESTAMP)"
         )
+    command.downgrade(config, "0005")
+    with sqlite3.connect(path) as db:
+        assert db.execute("SELECT kind FROM push_messages ORDER BY id").fetchall() == [
+            ("capacity",), ("forecast",),
+        ]
+        assert not db.execute("PRAGMA table_info(growth_rules)").fetchall()
     command.downgrade(config, "0004")
     with sqlite3.connect(path) as db:
         assert db.execute("SELECT kind FROM push_messages").fetchall() == [("capacity",)]

@@ -4,7 +4,7 @@
  * validation, the error format). A request no handler answers gets a 501 and a console error.
  */
 import { http, HttpResponse, type HttpHandler, type JsonBodyType, type PathParams } from 'msw'
-import type { DirectoryIn, SettingsIn, WhatsNewSeenIn } from '../api/schema.gen'
+import type { DirectoryIn, GrowthRuleIn, SettingsIn, WhatsNewSeenIn } from '../api/schema.gen'
 import { contentDisposition } from './scanLog'
 import { DemoError, DemoStore } from './store'
 
@@ -129,6 +129,12 @@ export const handlers: HttpHandler[] = [
   })),
   http.get('/api/directories', route(() => ({ items: store.list() }))),
   http.get('/api/dashboard', route(() => store.dashboard())),
+  http.get('/api/growth-rules', route(() => ({ items: store.growthRules() }))),
+  http.post('/api/growth-rules/preview', route(async ({ request }) => store.previewGrowth(await body<GrowthRuleIn>(request)))),
+  http.post('/api/growth-rules', route(async ({ request }) => store.saveGrowthRule(await body<GrowthRuleIn>(request)), 201)),
+  http.put('/api/growth-rules/:ruleId', route(async ({ request, params }) =>
+    store.saveGrowthRule(await body<GrowthRuleIn>(request), id(params, 'ruleId')))),
+  http.delete('/api/growth-rules/:ruleId', route(({ params }) => store.deleteGrowthRule(id(params, 'ruleId')), 204)),
   http.post('/api/directories', route(async ({ request }) => store.create(await directoryBody(request)), 201)),
   http.put('/api/directories/order', route(async ({ request }) => {
     const value = await body<{ ids?: unknown }>(request)
@@ -143,9 +149,11 @@ export const handlers: HttpHandler[] = [
   http.delete('/api/directories/:directoryId', route(({ params }) => store.remove(id(params, 'directoryId')), 204)),
   http.post('/api/directories/:directoryId/scan', route(({ params }) => store.enqueue(id(params, 'directoryId')), 202)),
   http.get('/api/directories/:directoryId/tree', route(({ params, url }) =>
-    store.tree(id(params, 'directoryId'), queryInt(url, 'scan', 0, 2 ** 31), url.searchParams.get('path') ?? ''))),
+    store.tree(id(params, 'directoryId'), queryInt(url, 'scan', 0, 2 ** 31), url.searchParams.get('path') ?? '',
+      queryInt(url, 'folder', 1, Number.MAX_SAFE_INTEGER)))),
   http.get('/api/directories/:directoryId/diff', route(({ params, url }) =>
-    store.diff(id(params, 'directoryId'), queryInt(url, 'from', 0, 2 ** 31), queryInt(url, 'to', 0, 2 ** 31), url.searchParams.get('path') ?? ''))),
+    store.diff(id(params, 'directoryId'), queryInt(url, 'from', 0, 2 ** 31), queryInt(url, 'to', 0, 2 ** 31),
+      url.searchParams.get('path') ?? '', queryInt(url, 'folder', 1, Number.MAX_SAFE_INTEGER)))),
   http.get('/api/directories/:directoryId/scans', route(({ params, url }) => ({
     items: store.scanList(id(params, 'directoryId'), queryInt(url, 'days', 1, 3660), queryInt(url, 'limit', 1, 2000) ?? 500),
   }))),
