@@ -10,7 +10,8 @@ from typing import Any, cast
 from sqlalchemy import CursorResult, delete, select, text, update
 from sqlalchemy.orm import Session, sessionmaker
 
-from .db import Directory, Scan, transaction
+from .db import Directory, Favorite, Scan, transaction
+from .errors import AppError
 
 BATCH = 20_000
 
@@ -78,6 +79,22 @@ def prune(
     return len(expired)
 
 
+def unfollow(sessions: sessionmaker[Session], favorite_id: int) -> None:
+    """Remove only the extra measurements, never the scans from which they came."""
+    delete_in_batches(
+        sessions,
+        "DELETE FROM folder_measurements WHERE rowid IN (SELECT rowid FROM folder_measurements"
+        " WHERE favorite_id = :favorite LIMIT :batch)",
+        {"favorite": favorite_id},
+        BATCH,
+    )
+    with transaction(sessions) as db:
+        favorite = db.get(Favorite, favorite_id)
+        if favorite is None:
+            raise AppError("favorite_not_found", 404)
+        db.delete(favorite)
+
+
 def delete_directory(
     sessions: sessionmaker[Session], directory_id: int, batch: int | None = None
 ) -> None:
@@ -89,6 +106,11 @@ def delete_directory(
     for scan_id in scan_ids:
         delete_entries(sessions, scan_id, batch)
     for statement in (
+        "DELETE FROM folder_measurements WHERE rowid IN (SELECT rowid FROM folder_measurements"
+        " WHERE favorite_id IN (SELECT id FROM favorites WHERE directory_id = :directory)"
+        " LIMIT :batch)",
+        "DELETE FROM favorites WHERE id IN (SELECT id FROM favorites"
+        " WHERE directory_id = :directory LIMIT :batch)",
         "DELETE FROM paths WHERE id IN (SELECT id FROM paths WHERE directory_id = :directory"
         " ORDER BY id DESC LIMIT :batch)",
         "DELETE FROM capacity_samples WHERE id IN (SELECT id FROM capacity_samples"

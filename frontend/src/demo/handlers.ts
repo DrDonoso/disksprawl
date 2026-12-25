@@ -4,7 +4,7 @@
  * validation, the error format). A request no handler answers gets a 501 and a console error.
  */
 import { http, HttpResponse, type HttpHandler, type JsonBodyType, type PathParams } from 'msw'
-import type { DirectoryIn, GrowthRuleIn, SettingsIn, WhatsNewSeenIn } from '../api/schema.gen'
+import type { DirectoryIn, FavoriteIn, GrowthRuleIn, SettingsIn, WhatsNewSeenIn } from '../api/schema.gen'
 import { contentDisposition } from './scanLog'
 import { DemoError, DemoStore } from './store'
 
@@ -129,6 +129,9 @@ export const handlers: HttpHandler[] = [
   })),
   http.get('/api/directories', route(() => ({ items: store.list() }))),
   http.get('/api/dashboard', route(() => store.dashboard())),
+  http.get('/api/favorites', route(({ url }) => ({ items: store.favorites(queryInt(url, 'days', 1, 365) ?? 90) }))),
+  http.post('/api/favorites', route(async ({ request }) => store.follow(await body<FavoriteIn>(request)), 201)),
+  http.delete('/api/favorites/:favoriteId', route(({ params }) => store.unfollow(id(params, 'favoriteId')), 204)),
   http.get('/api/growth-rules', route(() => ({ items: store.growthRules() }))),
   http.post('/api/growth-rules/preview', route(async ({ request }) => store.previewGrowth(await body<GrowthRuleIn>(request)))),
   http.post('/api/growth-rules', route(async ({ request }) => store.saveGrowthRule(await body<GrowthRuleIn>(request)), 201)),
@@ -159,6 +162,8 @@ export const handlers: HttpHandler[] = [
   }))),
   http.get('/api/directories/:directoryId/capacity', route(({ params, url }) =>
     store.capacityHistory(id(params, 'directoryId'), queryInt(url, 'days', 1, 3660) ?? 30))),
+  http.get('/api/directories/:directoryId/folder-history', route(({ params, url }) =>
+    store.folderHistory(id(params, 'directoryId'), url.searchParams.get('path') ?? '', queryInt(url, 'days', 1, 365) ?? 90))),
   http.get('/api/scans/:scanId', route(({ params }) => store.scan(id(params, 'scanId')))),
   http.get('/api/scans/:scanId/log', route(({ params }) => {
     const log = store.scanLog(id(params, 'scanId'))

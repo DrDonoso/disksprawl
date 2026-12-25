@@ -160,6 +160,37 @@ class ScanEntry(Base):
     dirs: Mapped[int]
 
 
+class Favorite(Base):
+    """A followed subfolder. Its path node can disappear when the last map expires."""
+
+    __tablename__ = "favorites"
+    __table_args__ = (
+        UniqueConstraint("directory_id", "path", name="uq_favorites_directory_path"),
+        {"sqlite_autoincrement": True},
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    directory_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("directories.id", ondelete="CASCADE")
+    )
+    path: Mapped[str] = mapped_column(String(65536))
+
+
+class FolderMeasurement(Base):
+    """Only the size survives the map. Dates and measurement options stay on the scan."""
+
+    __tablename__ = "folder_measurements"
+    __table_args__ = (Index("ix_folder_measurements_scan", "scan_id"),)
+
+    favorite_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("favorites.id", ondelete="CASCADE"), primary_key=True
+    )
+    scan_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("scans.id", ondelete="CASCADE"), primary_key=True
+    )
+    size: Mapped[int]
+
+
 class GrowthRule(Base):
     __tablename__ = "growth_rules"
 

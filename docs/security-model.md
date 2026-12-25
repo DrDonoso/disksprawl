@@ -140,8 +140,12 @@ so trusting a network that untrusted clients can use would let them evade it. Se
   resolves the folder inside the selected directory after the usual session check. The rules use
   stored scan results, not filesystem paths supplied to a scanner. Forecasts are calculated
   locally. Without HTTPS, browsers offer no notifications, so nothing is ever sent.
-- Deleting a directory deletes its rules, history and scans' logs. Scans beyond the retention
-  lose their folders; a rule keeps its relative target until edited or deleted.
+- **Followed folders** are shared across the installation. SQLite stores the directory ID,
+  relative folder path and one size per scan that recorded it, even after the map expires.
+  Following reads stored results only. Unfollowing removes the favorite and its extra sizes,
+  not the original scans.
+- Deleting a directory deletes its favorites, rules, history and scans' logs. Scans beyond the
+  retention lose their maps; a rule keeps its relative target until edited or deleted.
 
 ## The public demo
 

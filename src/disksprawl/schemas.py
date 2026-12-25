@@ -5,6 +5,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 
 from pydantic import (
+    AfterValidator,
     BaseModel,
     ConfigDict,
     Field,
@@ -265,6 +266,60 @@ class DiffOut(Contract):
     biggest: list[DiffChangeOut]
 
 
+def relative_folder(value: str) -> str:
+    if "\0" in value or (value and any(part in ("", ".", "..") for part in value.split("/"))):
+        raise ValueError("folder_not_stored")
+    return value
+
+
+SubfolderPath = Annotated[
+    str, StringConstraints(min_length=1, max_length=65536), AfterValidator(relative_folder)
+]
+
+
+class FavoriteIn(Input):
+    directory_id: int = Field(strict=True, ge=1, le=2**53 - 1)
+    path: SubfolderPath
+
+
+class FavoriteOut(Contract):
+    id: int
+    directory_id: int
+    path: str
+
+
+class FolderPointOut(Contract):
+    scan_id: int
+    finished_at: datetime
+    size: int | None
+    openable: bool
+    status: Literal["ok", "missing_detail", "missing_folder", "incomplete", "incompatible"]
+
+
+class FolderChangeOut(Contract):
+    from_finished_at: datetime
+    to_finished_at: datetime
+    delta: int
+
+
+class FolderHistoryOut(Contract):
+    path: str
+    favorite_id: int | None
+    points: list[FolderPointOut]
+    change: FolderChangeOut | None
+
+
+class FavoriteSummaryOut(FavoriteOut):
+    directory_name: str
+    latest: FolderPointOut | None
+    change: FolderChangeOut | None
+    sparkline: list[int | None]
+
+
+class FavoriteListOut(Contract):
+    items: list[FavoriteSummaryOut]
+
+
 class CapacityPointOut(Contract):
     measured_at: datetime
     total: int
@@ -316,19 +371,12 @@ BYTE_UNITS = {unit: 1024**power for power, unit in enumerate(("B", "KiB", "MiB",
 
 class GrowthRuleIn(Input):
     directory_id: int = Field(strict=True, ge=1, le=2**53 - 1)
-    path: str = Field(max_length=65536)
+    path: Annotated[str, StringConstraints(max_length=65536), AfterValidator(relative_folder)]
     condition: Literal["size", "growth"]
     amount: int = Field(strict=True, ge=1, le=2**53 - 1)
     unit: Literal["B", "KiB", "MiB", "GiB", "TiB", "PiB", "%"]
     period: Literal["previous", "week"] | None
     enabled: bool = Field(strict=True)
-
-    @field_validator("path")
-    @classmethod
-    def relative_folder(cls, value: str) -> str:
-        if "\0" in value or (value and any(part in ("", ".", "..") for part in value.split("/"))):
-            raise ValueError("folder_not_stored")
-        return value
 
     @model_validator(mode="after")
     def valid_limit(self) -> "GrowthRuleIn":

@@ -9,7 +9,17 @@ from fastapi.responses import PlainTextResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from . import cron, growth, notifications, paths, queries, scan_logs, settings_store
+from . import (
+    cron,
+    folder_history,
+    growth,
+    notifications,
+    paths,
+    queries,
+    retention,
+    scan_logs,
+    settings_store,
+)
 from .auth import COOKIE, Auth, client_address, get_auth, require_session
 from .config import Settings
 from .db import Directory, Scan, transaction, utcnow
@@ -31,6 +41,10 @@ from .schemas import (
     DirectorySummaryOut,
     EngineListOut,
     EngineOut,
+    FavoriteIn,
+    FavoriteListOut,
+    FavoriteOut,
+    FolderHistoryOut,
     GrowthEvaluationOut,
     GrowthRuleIn,
     GrowthRuleListOut,
@@ -48,6 +62,7 @@ from .schemas import (
     ScanOut,
     SettingsIn,
     SettingsOut,
+    SubfolderPath,
     TreeOut,
     VersionOut,
     WhatsNewOut,
@@ -333,6 +348,30 @@ def capacity(
     directory_id: int, db: DB, days: Annotated[int, Query(ge=1, le=3660)] = 30
 ) -> CapacityHistoryOut:
     return queries.capacity_history(db, directory_id, days)
+
+
+@router.get("/directories/{directory_id}/folder-history", response_model=FolderHistoryOut)
+def subfolder_history(
+    directory_id: int, path: SubfolderPath, db: DB, days: Annotated[int, Query(ge=1, le=365)] = 90,
+) -> FolderHistoryOut:
+    return folder_history.history(db, directory_id, path, days)
+
+
+@router.get("/favorites", response_model=FavoriteListOut)
+def favorites(db: DB, days: Annotated[int, Query(ge=1, le=365)] = 90) -> FavoriteListOut:
+    return FavoriteListOut(items=folder_history.favorites(db, days))
+
+
+@router.post("/favorites", response_model=FavoriteOut, status_code=201)
+def follow_folder(body: FavoriteIn, request: Request) -> FavoriteOut:
+    with scanner(request).storage_lock, transaction(request.app.state.sessions) as db:
+        return folder_history.follow(db, body)
+
+
+@router.delete("/favorites/{favorite_id}", status_code=204, response_class=Response)
+def unfollow_folder(favorite_id: int, request: Request) -> None:
+    with scanner(request).storage_lock:
+        retention.unfollow(request.app.state.sessions, favorite_id)
 
 
 # Scans and the queue

@@ -837,6 +837,250 @@
         "title": "EngineOut",
         "type": "object"
       },
+      "FavoriteIn": {
+        "additionalProperties": false,
+        "properties": {
+          "directory_id": {
+            "maximum": 9007199254740991.0,
+            "minimum": 1.0,
+            "title": "Directory Id",
+            "type": "integer"
+          },
+          "path": {
+            "maxLength": 65536,
+            "minLength": 1,
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "directory_id",
+          "path"
+        ],
+        "title": "FavoriteIn",
+        "type": "object"
+      },
+      "FavoriteListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FavoriteSummaryOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "FavoriteListOut",
+        "type": "object"
+      },
+      "FavoriteOut": {
+        "properties": {
+          "directory_id": {
+            "title": "Directory Id",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "directory_id",
+          "path"
+        ],
+        "title": "FavoriteOut",
+        "type": "object"
+      },
+      "FavoriteSummaryOut": {
+        "properties": {
+          "change": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FolderChangeOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "directory_id": {
+            "title": "Directory Id",
+            "type": "integer"
+          },
+          "directory_name": {
+            "title": "Directory Name",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "latest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FolderPointOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "sparkline": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Sparkline",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "directory_id",
+          "path",
+          "directory_name",
+          "latest",
+          "change",
+          "sparkline"
+        ],
+        "title": "FavoriteSummaryOut",
+        "type": "object"
+      },
+      "FolderChangeOut": {
+        "properties": {
+          "delta": {
+            "title": "Delta",
+            "type": "integer"
+          },
+          "from_finished_at": {
+            "format": "date-time",
+            "title": "From Finished At",
+            "type": "string"
+          },
+          "to_finished_at": {
+            "format": "date-time",
+            "title": "To Finished At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from_finished_at",
+          "to_finished_at",
+          "delta"
+        ],
+        "title": "FolderChangeOut",
+        "type": "object"
+      },
+      "FolderHistoryOut": {
+        "properties": {
+          "change": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FolderChangeOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "favorite_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Favorite Id"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/FolderPointOut"
+            },
+            "title": "Points",
+            "type": "array"
+          }
+        },
+        "required": [
+          "path",
+          "favorite_id",
+          "points",
+          "change"
+        ],
+        "title": "FolderHistoryOut",
+        "type": "object"
+      },
+      "FolderPointOut": {
+        "properties": {
+          "finished_at": {
+            "format": "date-time",
+            "title": "Finished At",
+            "type": "string"
+          },
+          "openable": {
+            "title": "Openable",
+            "type": "boolean"
+          },
+          "scan_id": {
+            "title": "Scan Id",
+            "type": "integer"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "missing_detail",
+              "missing_folder",
+              "incomplete",
+              "incompatible"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scan_id",
+          "finished_at",
+          "size",
+          "openable",
+          "status"
+        ],
+        "title": "FolderPointOut",
+        "type": "object"
+      },
       "ForecastTargetOut": {
         "properties": {
           "estimated_at": {
@@ -2678,6 +2922,68 @@
         "summary": "Diff"
       }
     },
+    "/api/directories/{directory_id}/folder-history": {
+      "get": {
+        "operationId": "subfolder_history_api_directories__directory_id__folder_history_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "directory_id",
+            "required": true,
+            "schema": {
+              "title": "Directory Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "maxLength": 65536,
+              "minLength": 1,
+              "title": "Path",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 90,
+              "maximum": 365,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderHistoryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Subfolder History"
+      }
+    },
     "/api/directories/{directory_id}/overview": {
       "get": {
         "operationId": "overview_api_directories__directory_id__overview_get",
@@ -2925,6 +3231,116 @@
           }
         },
         "summary": "List Engines"
+      }
+    },
+    "/api/favorites": {
+      "get": {
+        "operationId": "favorites_api_favorites_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 90,
+              "maximum": 365,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FavoriteListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Favorites"
+      },
+      "post": {
+        "operationId": "follow_folder_api_favorites_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FavoriteIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FavoriteOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Follow Folder"
+      }
+    },
+    "/api/favorites/{favorite_id}": {
+      "delete": {
+        "operationId": "unfollow_folder_api_favorites__favorite_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "favorite_id",
+            "required": true,
+            "schema": {
+              "title": "Favorite Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Unfollow Folder"
       }
     },
     "/api/growth-rules": {

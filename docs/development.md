@@ -37,6 +37,7 @@ src/disksprawl/          FastAPI application
   app.py                 application factory, startup and shutdown, static files
   api.py, schemas.py     HTTP API and its request and response models
   queries.py             tree, changes and history queries
+  folder_history.py      subfolder measurements, trends and shared favorites
   scanning.py            scan queue, worker processes, results, retention
   scan_logs.py           the log file of each scan, and its expiry
   scheduler.py, cron.py  schedules (APScheduler) and cron expressions

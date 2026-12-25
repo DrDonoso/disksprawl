@@ -5,7 +5,11 @@ from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.migration import MigrationContext
+from conftest import WRITE, new_directory, record
+from fastapi.testclient import TestClient
 
+from disksprawl.app import create_app
+from disksprawl.config import Settings
 from disksprawl.db import Base, create_db_engine, migrate
 
 
@@ -27,6 +31,23 @@ def migration_config(path: Path) -> Config:
     config.set_main_option("sqlalchemy.url", f"sqlite:///{path}")
     config.attributes["configure_logger"] = False
     return config
+
+
+def test_downgrading_favorites_keeps_the_original_scan(settings: Settings, tmp_path: Path) -> None:
+    with TestClient(create_app(settings)) as client:
+        media = new_directory(client, "Media")
+        scan = record(client, media, {"": 300, "Movies": 200}, tmp_path)
+        response = client.post("/api/favorites", headers=WRITE,
+                               json={"directory_id": media, "path": "Movies"})
+        assert response.status_code == 201
+    command.downgrade(migration_config(settings.database_path), "0006")
+    with sqlite3.connect(settings.database_path) as db:
+        assert not db.execute("PRAGMA table_info(favorites)").fetchall()
+        assert not db.execute("PRAGMA table_info(folder_measurements)").fetchall()
+    with TestClient(create_app(settings)) as client:
+        assert client.get("/api/favorites").json() == {"items": []}
+        tree = client.get(f"/api/directories/{media}/tree", params={"scan": scan, "path": "Movies"})
+        assert tree.json()["size"] == 200
 
 
 def test_the_scan_logs_migration_goes_back(tmp_path: Path) -> None:

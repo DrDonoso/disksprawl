@@ -6,10 +6,11 @@
 import { Cron } from 'croner'
 import type {
   BrowseOut, CapacityForecastOut, CapacityHistoryOut, CapacityOut, CronPreviewOut, DashboardOut, DiffChangeOut, DiffOut, DirectoryIn,
-  DirectoryOut, DirectorySummaryOut, EngineOut, ForecastTargetOut, GrowthEvaluationOut, GrowthRuleIn,
-  GrowthRuleOut, ProgressOut, ScanOut, SettingsIn, SettingsOut, TreeOut, WhatsNewOut, WhatsNewSeenIn,
+  DirectoryOut, DirectorySummaryOut, EngineOut, FavoriteIn, FavoriteOut, FavoriteSummaryOut, FolderChangeOut,
+  FolderHistoryOut, FolderPointOut, ForecastTargetOut, GrowthEvaluationOut, GrowthRuleIn, GrowthRuleOut,
+  ProgressOut, ScanOut, SettingsIn, SettingsOut, TreeOut, WhatsNewOut, WhatsNewSeenIn,
 } from '../api/schema.gen'
-import { comparable, weekEarlier } from '../lib/blocks'
+import { comparable, sameMeasurement, weekEarlier } from '../lib/blocks'
 import { BYTE_UNITS, growthUnit, validAmount } from '../lib/growth'
 import {
   DAY, OTHER_FOLDERS, VOLUMES, allFolders, backupsModel, documentsModel, genericModel, leafSize, mediaModel, photosModel,
@@ -38,6 +39,11 @@ interface DemoDirectory {
 interface DemoScan extends Omit<ScanOut, 'has_detail' | 'has_log'> {
   /** Simulated scans: when the queue started it, and how long it runs (ms). */
   run?: { start: number; length: number }
+}
+
+interface DemoFavorite {
+  folder: FavoriteOut
+  sizes: Map<number, number>
 }
 
 export const ROOT = '/data'
@@ -95,6 +101,10 @@ export class DemoStore {
   readonly timezone = timezone()
   private directories: DemoDirectory[] = []
   private scans: DemoScan[] = []
+  /** Only kept maps can be rebuilt, using the model and storage minimum when the scan ran. */
+  private maps = new Map<number, { model: Model; minimum: number }>()
+  private followed = new Map<number, DemoFavorite>()
+  private nextFavoriteId = 1
   private nextScanId = 1
   private nextDirectoryId = 1
   private rules = new Map<number, GrowthRuleIn>()
@@ -135,6 +145,10 @@ export class DemoStore {
     const photos = this.add({ ...base, name: 'Photos', path: '/data/photos', cron: '30 4 * * *', engine: 'native', threads: 2, pace: 'gentle' }, photosModel(now), year)
     const backups = this.add({ ...base, name: 'Backups', path: '/data/backups', cron: '0 5 * * 0', engine: 'ncdu', threads: 1, pace: 'balanced' }, backupsModel(now), year)
     const documents = this.add({ ...base, name: 'Documents', path: '/data/documents', cron: '0 */6 * * *', engine: 'du', threads: 1, pace: 'max', low_priority: false }, documentsModel(now), year)
+    this.addFavorite(media.directory.id, 'Movies')
+    this.addFavorite(media.directory.id, 'Series')
+    this.addFavorite(photos.directory.id, String(new Date(now - 2 * DAY).getUTCFullYear()))
+    this.addFavorite(documents.directory.id, 'Projects')
     this.rules.set(this.nextRuleId++, {
       directory_id: media.directory.id, path: 'Downloads', condition: 'growth', amount: 50, unit: 'GiB', period: 'previous', enabled: true,
     })
@@ -178,6 +192,7 @@ export class DemoStore {
           scan.error_sample = model.unreadable.map(path => ({ path, message: 'read error' }))
         }
       })
+      this.prune(directory.id)
     }
   }
 
@@ -185,7 +200,8 @@ export class DemoStore {
     started: number; finished: number; status: Status; message: string | null; engine: Engine; trigger: ScanOut['trigger']; threads: number
   }): DemoScan {
     const done = scan.status === 'completed'
-    const root = done ? snapshot(model, scan.finished).get('') : undefined
+    const folders = done ? snapshot(model, scan.finished) : undefined
+    const root = folders?.get('')
     const volume = done ? this.volumeAt(model.volume, scan.finished) : undefined
     const entry: DemoScan = {
       id: this.nextScanId++,
@@ -209,6 +225,7 @@ export class DemoStore {
       capacity_free: volume?.free ?? null,
     }
     this.scans.push(entry)
+    if (folders) this.capture(entry, folders)
     return entry
   }
 
@@ -314,7 +331,8 @@ export class DemoStore {
     const entry = this.directories.find(item => item.directory.id === scan.directory_id)
     if (!entry) return
     this.change(entry.model, finished)
-    const root = snapshot(entry.model, finished).get('') as Entry
+    const folders = snapshot(entry.model, finished)
+    const root = folders.get('') as Entry
     const volume = this.volumeAt(entry.model.volume, finished)
     Object.assign(scan, {
       status: 'completed', finished_at: iso(finished), duration_seconds: SCAN_SECONDS,
@@ -323,6 +341,8 @@ export class DemoStore {
       error_count: entry.model.unreadable.length,
       error_sample: entry.model.unreadable.map(path => ({ path, message: 'read error' })),
     })
+    this.capture(scan, folders)
+    this.prune(scan.directory_id)
   }
 
   /** A small change before each simulated scan ends: something new appears, or something goes. */
@@ -432,7 +452,21 @@ export class DemoStore {
 
   /** The latest `keep_scans` completed scans of a directory keep their folders. */
   private detailed(id: number): DemoScan[] {
-    return this.completed(id).slice(0, this.settings.keep_scans)
+    return this.completed(id).slice(0, this.settings.keep_scans).filter(scan => this.maps.has(scan.id))
+  }
+
+  private prune(id: number) {
+    for (const scan of this.completed(id).slice(this.settings.keep_scans)) this.maps.delete(scan.id)
+  }
+
+  private capture(scan: DemoScan, folders: Map<string, Entry>) {
+    const minimum = this.settings.min_entry_mib * MIB
+    this.maps.set(scan.id, { model: this.get(scan.directory_id).model, minimum })
+    for (const { folder, sizes } of this.followed.values()) {
+      if (folder.directory_id !== scan.directory_id) continue
+      const entry = folders.get(folder.path)
+      if (entry && entry.size >= minimum) sizes.set(scan.id, entry.size)
+    }
   }
 
   out(scan: DemoScan): ScanOut {
@@ -503,8 +537,9 @@ export class DemoStore {
 
   /** The stored folders of a scan: the root and every folder of at least the minimum size. */
   private folders(id: number, scan: DemoScan): Map<string, Entry> {
-    const all = snapshot(this.get(id).model, Date.parse(scan.finished_at as string))
-    const minimum = this.settings.min_entry_mib * MIB
+    const map = this.maps.get(scan.id)
+    const all = snapshot(map?.model ?? this.get(id).model, Date.parse(scan.finished_at as string))
+    const minimum = map?.minimum ?? this.settings.min_entry_mib * MIB
     return new Map([...all].filter(([path, entry]) => path === '' || entry.size >= minimum))
   }
 
@@ -567,6 +602,86 @@ export class DemoStore {
     }
   }
 
+  // Folder history: never recreate a lost map to backfill a new favorite.
+
+  private addFavorite(directory_id: number, path: string, sizes = new Map<number, number>()): FavoriteOut {
+    const folder = { id: this.nextFavoriteId++, directory_id, path }
+    this.followed.set(folder.id, { folder, sizes })
+    return folder
+  }
+
+  private favorite(id: number, path: string) {
+    return [...this.followed.values()].find(({ folder }) => folder.directory_id === id && folder.path === path)
+  }
+
+  follow(body: FavoriteIn): FavoriteOut {
+    this.tick()
+    const { directory_id: id, path } = body
+    if (!Number.isSafeInteger(id) || id < 1 || !path || !relativeFolder(path)
+      || Object.keys(body).some(key => !['directory_id', 'path'].includes(key))) throw new DemoError('invalid_request')
+    this.get(id)
+    const existing = this.favorite(id, path)
+    if (existing) return existing.folder
+    const sizes = new Map<number, number>()
+    for (const scan of this.detailed(id)) {
+      const entry = this.folders(id, scan).get(path)
+      if (entry) sizes.set(scan.id, entry.size)
+    }
+    if (!sizes.size) throw new DemoError('folder_not_stored', 422, { path: 'folder_not_stored' })
+    return this.addFavorite(id, path, sizes)
+  }
+
+  unfollow(id: number) {
+    if (!this.followed.delete(id)) throw new DemoError('favorite_not_found', 404)
+  }
+
+  private folderPoints(id: number, path: string, since: number, saved?: Map<number, number>): FolderPointOut[] {
+    const { directory } = this.get(id)
+    const kept = new Set(this.detailed(id))
+    const scans = this.scans.filter(scan => scan.directory_id === id && scan.finished_at && Date.parse(scan.finished_at) >= since)
+      .sort((a, b) => Date.parse(b.finished_at ?? '') - Date.parse(a.finished_at ?? '') || b.id - a.id)
+    let reference: DemoScan | undefined
+    let incompatible = false
+    const points: FolderPointOut[] = []
+    for (const scan of scans) {
+      if (!scan.finished_at) continue
+      const detailed = kept.has(scan)
+      const size = (saved ? saved.get(scan.id) : detailed ? this.folders(id, scan).get(path)?.size : null) ?? null
+      let status: FolderPointOut['status'] = 'ok'
+      if (scan.status !== 'completed' || !scan.started_at || scan.total_bytes === null) status = 'incomplete'
+      else {
+        reference ??= scan
+        incompatible ||= scan.started_at < directory.updated_at || !sameMeasurement(scan.options, reference.options)
+        if (scan.error_count) status = 'incomplete'
+        else if (size === null) status = detailed ? 'missing_folder' : 'missing_detail'
+        else if (incompatible) status = 'incompatible'
+      }
+      points.push({ scan_id: scan.id, finished_at: scan.finished_at, size, openable: detailed && size !== null, status })
+    }
+    return points.reverse()
+  }
+
+  folderHistory(id: number, path: string, days: number): FolderHistoryOut {
+    this.tick()
+    if (!path || !relativeFolder(path)) throw new DemoError('invalid_request')
+    const favorite = this.favorite(id, path)
+    const points = this.folderPoints(id, path, this.clock() - days * DAY, favorite?.sizes)
+    return { path, favorite_id: favorite?.folder.id ?? null, points, change: folderChange(points) }
+  }
+
+  favorites(days: number): FavoriteSummaryOut[] {
+    this.tick()
+    const since = this.clock() - days * DAY
+    return [...this.followed.values()].map(({ folder, sizes }) => {
+      const all = this.folderPoints(folder.directory_id, folder.path, -Infinity, sizes)
+      const points = all.filter(point => Date.parse(point.finished_at) >= since)
+      return {
+        ...folder, directory_name: this.get(folder.directory_id).directory.name,
+        latest: all.findLast(point => point.size !== null) ?? null, change: folderChange(points), sparkline: sparkline(points),
+      }
+    })
+  }
+
   // Folder rules: read the synthetic scan snapshots only. There is no push service in the demo.
 
   growthRules(): GrowthRuleOut[] {
@@ -576,8 +691,7 @@ export class DemoStore {
   previewGrowth(rule: GrowthRuleIn): GrowthEvaluationOut {
     const id = rule.directory_id
     if (!Number.isSafeInteger(id) || id < 1 || typeof rule.enabled !== 'boolean'
-      || typeof rule.path !== 'string' || rule.path.includes('\0') || rule.path.length > 65536
-      || (rule.path && rule.path.split('/').some(part => !part || part === '.' || part === '..'))
+      || !relativeFolder(rule.path)
       || !growthUnit(rule.unit) || !validAmount(rule.amount, rule.unit)
       || !(rule.condition === 'size' && rule.period === null && rule.unit !== '%'
         || rule.condition === 'growth' && (rule.period === 'previous' || rule.period === 'week'))
@@ -684,7 +798,7 @@ export class DemoStore {
         || latest.total_bytes === null || before.total_bytes === null
         || latest.started_at < directory.updated_at || before.started_at < directory.updated_at) continue
       const { id, finished_at, total_bytes, error_count, options } = before
-      previous[latest.id] = { id, finished_at, total_bytes, error_count, options, has_detail: this.settings.keep_scans >= 2 }
+      previous[latest.id] = { id, finished_at, total_bytes, error_count, options, has_detail: this.detailed(directory.id).includes(before) }
     }
     const end = this.measuredAt()
     for (const [volume, id] of volumes) forecasts[id] = this.capacityForecast(volume, end)
@@ -783,6 +897,8 @@ export class DemoStore {
   remove(id: number) {
     this.get(id)
     for (const [key, rule] of this.rules) if (rule.directory_id === id) this.rules.delete(key)
+    for (const [key, { folder }] of this.followed) if (folder.directory_id === id) this.followed.delete(key)
+    for (const scan of this.completed(id)) this.maps.delete(scan.id)
     this.directories = this.directories.filter(item => item.directory.id !== id)
     this.scans = this.scans.filter(scan => scan.directory_id !== id)
     this.tick()
@@ -810,6 +926,7 @@ export class DemoStore {
     if (Object.keys(fields).length) throw new DemoError('invalid_request', 422, fields)
     if (body.critical_percent <= body.warn_percent) throw new DemoError('thresholds_out_of_order', 422, { critical_percent: 'thresholds_out_of_order' })
     this.settings = { ...body }
+    for (const { directory } of this.directories) this.prune(directory.id)
     return this.settingsOut()
   }
 
@@ -885,6 +1002,32 @@ function normalize(path: string): string {
     else parts.push(part)
   }
   return `/${parts.join('/')}`
+}
+
+function relativeFolder(path: string): boolean {
+  return typeof path === 'string' && path.length <= 65536 && !path.includes('\0')
+    && (!path || path.split('/').every(part => part && part !== '.' && part !== '..'))
+}
+
+function folderChange(points: FolderPointOut[]): FolderChangeOut | null {
+  const first = points.find(point => point.status === 'ok')
+  const last = points.findLast(point => point.status === 'ok')
+  if (!first || !last || first === last || first.size === null || last.size === null) return null
+  return { from_finished_at: first.finished_at, to_finished_at: last.finished_at, delta: last.size - first.size }
+}
+
+function sparkline(points: FolderPointOut[]): (number | null)[] {
+  const values = points.map(point => point.status === 'ok' ? point.size : null)
+  const samples = values.slice(values.findIndex(size => size !== null), values.findLastIndex(size => size !== null) + 1)
+  if (samples.length <= 24) return samples
+  const step = Math.ceil((samples.length - 1) / 23)
+  const line = samples.slice(0, 1)
+  for (let i = 1; i < samples.length; i += step) {
+    const group = samples.slice(i, i + step)
+    if (group.includes(null)) line.push(null)
+    if (group[group.length - 1] !== null) line.push(group[group.length - 1])
+  }
+  return line
 }
 
 function cleanPath(path: string): string {

@@ -3,7 +3,8 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { api, download, query } from './client'
 import type {
   AuthStatusOut, BrowseOut, CapacityHistoryOut, CronPreviewOut, DashboardOut, DiffOut, DirectoryIn, DirectoryListOut,
-  DirectorySummaryOut, EngineListOut, GrowthEvaluationOut, GrowthRuleIn, GrowthRuleListOut, GrowthRuleOut,
+  DirectorySummaryOut, EngineListOut, FavoriteIn, FavoriteListOut, FavoriteOut, FolderHistoryOut,
+  GrowthEvaluationOut, GrowthRuleIn, GrowthRuleListOut, GrowthRuleOut,
   ProgressOut, ScanListOut, ScanOut, SettingsIn, SettingsOut, TreeOut,
   VersionOut, WhatsNewOut,
 } from './schema.gen'
@@ -72,6 +73,30 @@ export const useScans = (id: number, days: number) => useQuery({
   queryFn: () => api<ScanListOut>(`/directories/${id}/scans${query({ days })}`),
 })
 
+export function useFolderHistory(summary: DirectorySummaryOut, path: string, days: number) {
+  const { directory, last_scan, last_attempt } = summary
+  // A short scheduled scan can start and finish between polls of the directory.
+  return useQuery({
+    queryKey: ['folder-history', directory.id, path, days, directory.updated_at, last_scan?.id, last_attempt?.id],
+    queryFn: ({ signal }) => api<FolderHistoryOut>(`/directories/${directory.id}/folder-history${query({ path, days })}`, 'GET', undefined, signal),
+  })
+}
+
+export const useFavorites = (days: number) => useQuery({
+  queryKey: ['favorites', days],
+  queryFn: ({ signal }) => api<FavoriteListOut>(`/favorites${query({ days })}`, 'GET', undefined, signal),
+  refetchInterval: IDLE_REFRESH,
+})
+
+export function useChangeFavorite() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async (target: FavoriteIn | number) => typeof target === 'number'
+      ? api<void>(`/favorites/${target}`, 'DELETE') : api<FavoriteOut>('/favorites', 'POST', target),
+    onSettled: () => Promise.all(['favorites', 'folder-history'].map(key => client.invalidateQueries({ queryKey: [key] }))),
+  })
+}
+
 export function useCapacityHistory(id: number, days: number) {
   // Observe the menu's existing poll. A scan of a different directory on this volume can
   // provide its newest reading; don't poll a whole year of chart data to find out.
@@ -131,14 +156,17 @@ export const useCronPreview = (expression: string | null) => useQuery({
   staleTime: 60_000,
 })
 
+const DIRECTORY_QUERIES = ['overview', 'tree', 'diff', 'scans', 'capacity', 'folder-history']
+
 /** Refreshes everything that shows a directory after it changed or a scan finished. */
 export function useRefreshDirectory() {
   const client = useQueryClient()
   return useCallback(async (id?: number) => {
     await client.invalidateQueries({ queryKey: ['directories'] })
     await client.invalidateQueries({ queryKey: ['growth-rules'] })
+    await client.invalidateQueries({ queryKey: ['favorites'] })
     if (id === undefined) return
-    for (const key of ['overview', 'tree', 'diff', 'scans', 'capacity']) await client.invalidateQueries({ queryKey: [key, id] })
+    for (const key of DIRECTORY_QUERIES) await client.invalidateQueries({ queryKey: [key, id] })
   }, [client])
 }
 
@@ -183,7 +211,8 @@ export function useDeleteDirectory() {
   return useMutation({
     mutationFn: (id: number) => api<void>(`/directories/${id}`, 'DELETE'),
     onSuccess: async (_, id) => {
-      for (const key of ['overview', 'tree', 'diff', 'scans', 'capacity']) client.removeQueries({ queryKey: [key, id] })
+      for (const key of DIRECTORY_QUERIES) client.removeQueries({ queryKey: [key, id] })
+      await client.invalidateQueries({ queryKey: ['favorites'] })
       await client.invalidateQueries({ queryKey: ['growth-rules'] })
       await client.invalidateQueries({ queryKey: ['directories'] })
     },
@@ -203,8 +232,11 @@ export function useSaveSettings() {
   return useMutation({
     mutationFn: (body: SettingsIn) => api<SettingsOut>('/settings', 'PUT', body),
     onSuccess: result => {
+      const previous = client.getQueryData<SettingsOut>(['settings'])
+      const refresh = ['capacity', 'growth-rules', 'growth-preview']
+      if (!previous || result.keep_scans < previous.keep_scans) refresh.push('scans', 'tree', 'diff', 'folder-history', 'favorites')
       client.setQueryData(['settings'], result)
-      return Promise.all(['capacity', 'growth-rules', 'growth-preview'].map(key => client.invalidateQueries({ queryKey: [key] })))
+      return Promise.all(refresh.map(key => client.invalidateQueries({ queryKey: [key] })))
     },
   })
 }

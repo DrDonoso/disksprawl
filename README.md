@@ -103,6 +103,9 @@ and exactly which folders grew or shrank between two scans. It only ever reads y
   and the latest scans with their engine, duration and errors. A point of the size chart or the
   date of a scan opens that scan in the treemap. Inspect either chart with the pointer or
   slider, and filter the list to scans with issues.
+- **[Folder history and favorites](docs/configuration.md#folder-history-and-favorites)**: see
+  how a subfolder grew even when its directory shrank. Follow it to keep its recorded sizes
+  after old maps expire, without scanning it twice.
 - **[Volume forecast](docs/configuration.md#volume-forecast)** below the charts: how fast the
   volume is filling up and when it could reach warning, critical and full. If recent readings
   don't support an estimate, History explains why. No scan or external service is needed.

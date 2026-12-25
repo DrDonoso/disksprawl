@@ -24,6 +24,7 @@ interface FolderActions {
   active: string | null
   highlight: (key: string | null) => void
   open: (item: Block) => void
+  history: (item: Block) => void
 }
 
 /** The first-level changes are independent. The deeper "biggest changes" can overlap. */
@@ -56,7 +57,7 @@ export function ChangeBars({ items, active, highlight, open }: FolderActions) {
 
 type Sort = 'size' | 'name' | 'change'
 
-export function FolderList({ items, caption, total, changes, comparing, past, active, highlight, open, search,
+export function FolderList({ items, caption, total, changes, comparing, past, active, highlight, open, history, search,
   onSearch, target, targetRef }: FolderActions & {
   caption: string
   total: number | null
@@ -104,11 +105,17 @@ export function FolderList({ items, caption, total, changes, comparing, past, ac
           {rows.map(row => <tr key={row.key} ref={target === row.key ? targetRef : undefined} tabIndex={-1}
             data-active={active === row.key} onMouseEnter={() => highlight(row.key)} onMouseLeave={() => highlight(null)}
             onFocus={() => highlight(row.key)} onBlur={() => highlight(null)}>
-            <td>{row.navigable
-              ? <button type="button" className={styles.rowLink} onClick={() => open(row)}>
-                <Icon name="folder" size={16} />{row.name}
-              </button>
-              : <span className={styles.rowName}>{row.path !== null && <Icon name="folder" size={16} />}{row.name}</span>}</td>
+            <td><div className={styles.rowActions}>
+              {row.navigable
+                ? <button type="button" className={styles.rowLink} onClick={() => open(row)}>
+                  <Icon name="folder" size={16} />{row.name}
+                </button>
+                : <span className={styles.rowName}>{row.path !== null && <Icon name="folder" size={16} />}{row.name}</span>}
+              {row.path !== null && <button type="button" className={styles.history} onClick={() => history(row)}
+                aria-label={t('folderHistory.viewPath', { path: row.path })} title={t('folderHistory.view')}>
+                <Icon name="history" size={17} />
+              </button>}
+            </div></td>
             <td className="number">{formatBytes(row.after)}</td>
             <td className="number">{total && row.after !== null ? formatPercent(row.after / total, undefined, 1) : '—'}</td>
             {comparing && <td className="number">{row.before === undefined ? '—' : <Delta before={row.before} after={row.after} />}</td>}

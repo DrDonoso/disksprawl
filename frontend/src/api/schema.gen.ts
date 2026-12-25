@@ -156,6 +156,52 @@ export interface EngineOut {
   version: string | null
 }
 
+export interface FavoriteIn {
+  directory_id: number
+  path: string
+}
+
+export interface FavoriteListOut {
+  items: FavoriteSummaryOut[]
+}
+
+export interface FavoriteOut {
+  directory_id: number
+  id: number
+  path: string
+}
+
+export interface FavoriteSummaryOut {
+  change: FolderChangeOut | null
+  directory_id: number
+  directory_name: string
+  id: number
+  latest: FolderPointOut | null
+  path: string
+  sparkline: (number | null)[]
+}
+
+export interface FolderChangeOut {
+  delta: number
+  from_finished_at: string
+  to_finished_at: string
+}
+
+export interface FolderHistoryOut {
+  change: FolderChangeOut | null
+  favorite_id: number | null
+  path: string
+  points: FolderPointOut[]
+}
+
+export interface FolderPointOut {
+  finished_at: string
+  openable: boolean
+  scan_id: number
+  size: number | null
+  status: 'ok' | 'missing_detail' | 'missing_folder' | 'incomplete' | 'incompatible'
+}
+
 export interface ForecastTargetOut {
   estimated_at: string | null
   level: 'warning' | 'critical' | 'full'

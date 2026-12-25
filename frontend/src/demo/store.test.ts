@@ -89,6 +89,47 @@ describe('the synthetic data', () => {
     expect(() => demo.tree(1, old?.id ?? 0, '')).toThrow(DemoError)
   })
 
+  test('favorites keep measurements, not maps, and re-following cannot recreate pruned sizes', () => {
+    const { demo, advance } = store()
+    const movies = () => demo.folderHistory(1, 'Movies', 90)
+    const before = movies()
+    const favorite = demo.follow({ directory_id: 1, path: 'Movies' })
+    expect(favorite.id).toBe(before.favorite_id)
+    expect(before.points[0]).toMatchObject({ status: 'ok', openable: false, size: 860 * 2 ** 30 })
+    expect(before.points.at(-1)?.size).toBe(demo.tree(1, null, 'Movies').size)
+    expect(demo.favorites(90).find(item => item.id === favorite.id)?.change).toEqual(before.change)
+    expect(before.change?.delta).toBe(116 * 2 ** 30)
+    const first = demo.scan(before.points[0].scan_id)
+    expect(demo.tree(1, null, '').size).toBeLessThan(first.total_bytes ?? 0)
+    expect(before.points.some(point => point.size === null && point.status === 'incomplete')).toBe(true)
+    demo.saveSettings({ ...demo.settings, keep_scans: 1 })
+    const next = demo.enqueue(1)
+    advance(8000)
+    const after = movies().points
+    expect(after.at(-1)).toMatchObject({ scan_id: next.scan_id, openable: true })
+    expect(after.at(-2)).toMatchObject({ size: before.points.at(-1)?.size, openable: false })
+    demo.unfollow(favorite.id)
+    demo.saveSettings({ ...demo.settings, keep_scans: 30 })
+    expect(movies().points.filter(point => point.size !== null)).toEqual(after.slice(-1))
+    demo.follow({ directory_id: 1, path: 'Movies' })
+    expect(movies().change).toBeNull()
+    expect(() => demo.follow({ directory_id: 1, path: 'Movies//Other' })).toThrow('invalid_request')
+    expect(() => demo.follow({ directory_id: 2, path: 'Movies' })).toThrow('folder_not_stored')
+    demo.remove(1)
+    expect(demo.favorites(90).some(item => item.directory_id === 1)).toBe(false)
+  })
+
+  test('an edit ends the comparable period without changing earlier readings', () => {
+    const { demo } = store()
+    const before = demo.folderHistory(1, 'Series', 30)
+    expect(before.change).not.toBeNull()
+    demo.update(1, { ...demo.get(1).directory, measure: 'disk' })
+    const after = demo.folderHistory(1, 'Series', 30)
+    expect(after.change).toBeNull()
+    expect(after.points.map(point => point.size)).toEqual(before.points.map(point => point.size))
+    expect(after.points.at(-1)?.status).toBe('incompatible')
+  })
+
   test('growth previews use real stored dates, including the weekly baseline and unavailable detail', () => {
     const { demo } = store()
     const body = { ...demo.growthRules()[0].rule, path: 'Movies', amount: 25 }
