@@ -51,6 +51,8 @@ from .schemas import (
     GrowthRuleOut,
     LoginIn,
     OrderIn,
+    PinIn,
+    PinListOut,
     ProgressOut,
     PushConfigOut,
     PushEndpointIn,
@@ -58,6 +60,8 @@ from .schemas import (
     PushPreferencesOut,
     PushSubscriptionIn,
     QueueOut,
+    RetainedScanListOut,
+    RetentionPreviewOut,
     ScanListOut,
     ScanOut,
     SettingsIn,
@@ -104,6 +108,16 @@ def database(request: Request):  # noqa: ANN201 - a session generator for Depend
 
 
 DB = Annotated[Session, Depends(database)]
+
+
+def map_snapshot(db: DB) -> Session:
+    # sqlite3's legacy transaction mode does not start a read snapshot on SELECT.
+    # Keep the detail check and every subsequent folder query on the same side of a prune.
+    db.connection().exec_driver_sql("BEGIN")
+    return db
+
+
+MapDB = Annotated[Session, Depends(map_snapshot)]
 
 
 def next_runs(request: Request, db: Session) -> dict[int, datetime | None]:
@@ -313,7 +327,7 @@ def scan_now(directory_id: int, request: Request) -> ProgressOut:
 @router.get("/directories/{directory_id}/tree", response_model=TreeOut)
 def tree(
     directory_id: int,
-    db: DB,
+    db: MapDB,
     scan: int | None = None,
     path: Annotated[str, Query(max_length=65536)] = "",
     folder: Annotated[int | None, Query(ge=1, le=2**53 - 1)] = None,
@@ -324,7 +338,7 @@ def tree(
 @router.get("/directories/{directory_id}/diff", response_model=DiffOut)
 def diff(
     directory_id: int,
-    db: DB,
+    db: MapDB,
     from_scan: Annotated[int | None, Query(alias="from")] = None,
     to_scan: Annotated[int | None, Query(alias="to")] = None,
     path: Annotated[str, Query(max_length=65536)] = "",
@@ -343,6 +357,15 @@ def directory_scans(
     return ScanListOut(items=queries.scans(db, directory_id, days, limit))
 
 
+@router.get("/directories/{directory_id}/retained-scans", response_model=RetainedScanListOut)
+def retained_scans(directory_id: int, request: Request, db: MapDB) -> RetainedScanListOut:
+    queries.get_directory(db, directory_id)
+    policy = retention.Policy.from_settings(settings_store.load(db))
+    return RetainedScanListOut(items=retention.maps(
+        db, directory_id, policy, utcnow().astimezone(config(request).zone),
+    ))
+
+
 @router.get("/directories/{directory_id}/capacity", response_model=CapacityHistoryOut)
 def capacity(
     directory_id: int, db: DB, days: Annotated[int, Query(ge=1, le=3660)] = 30
@@ -352,7 +375,7 @@ def capacity(
 
 @router.get("/directories/{directory_id}/folder-history", response_model=FolderHistoryOut)
 def subfolder_history(
-    directory_id: int, path: SubfolderPath, db: DB, days: Annotated[int, Query(ge=1, le=365)] = 90,
+    directory_id: int, path: SubfolderPath, db: MapDB, days: Annotated[int, Query(ge=1, le=365)] = 90,
 ) -> FolderHistoryOut:
     return folder_history.history(db, directory_id, path, days)
 
@@ -375,6 +398,45 @@ def unfollow_folder(favorite_id: int, request: Request) -> None:
 
 
 # Scans and the queue
+
+
+@router.get("/pins", response_model=PinListOut)
+def pins(db: DB) -> PinListOut:
+    return PinListOut(items=queries.pins(db))
+
+
+@router.put("/scans/{scan_id}/pin", response_model=ScanOut)
+def pin_scan(scan_id: int, body: PinIn, request: Request) -> ScanOut:
+    with scanner(request).storage_lock, transaction(request.app.state.sessions) as db:
+        scan = retention.pin_target(db, scan_id)
+        scan.pin_name = body.name
+        return ScanOut.model_validate(scan)
+
+
+def unpin_change(scan_id: int, request: Request, db: Session) -> tuple[Scan, retention.Change]:
+    scan = retention.pin_target(db, scan_id)
+    if scan.pin_name is None:
+        raise AppError("scan_not_pinned", 409)
+    policy = retention.Policy.from_settings(settings_store.load(db))
+    now = utcnow().astimezone(config(request).zone)
+    return scan, retention.change(db, policy, policy, now, unpin=scan)
+
+
+@router.get("/scans/{scan_id}/unpin-preview", response_model=RetentionPreviewOut)
+def preview_unpin(scan_id: int, request: Request, db: MapDB) -> RetentionPreviewOut:
+    _, change = unpin_change(scan_id, request, db)
+    return change.preview
+
+
+@router.delete("/scans/{scan_id}/pin", status_code=204, response_class=Response)
+def unpin_scan(scan_id: int, request: Request, confirmation: str | None = None) -> None:
+    sessions = request.app.state.sessions
+    with scanner(request).storage_lock:
+        with transaction(sessions) as db:
+            scan, change = unpin_change(scan_id, request, db)
+            change.confirm(db, confirmation)
+            scan.pin_name = None
+        retention.cleanup(sessions, change.expired)
 
 
 @router.get("/scans/{scan_id}", response_model=ScanOut)
@@ -443,18 +505,34 @@ def post_whats_new_seen(body: WhatsNewSeenIn, request: Request) -> WhatsNewOut:
         return WhatsNewOut(seen=settings_store.mark_notes_seen(db, body.ids))
 
 
-@router.put("/settings", response_model=SettingsOut)
-def put_settings(body: SettingsIn, request: Request) -> SettingsOut:
+def settings_change(
+    body: SettingsIn, request: Request, db: Session,
+) -> tuple[dict[str, int], retention.Change]:
     if body.critical_percent <= body.warn_percent:
         raise AppError("thresholds_out_of_order", fields={"critical_percent": "thresholds_out_of_order"})
-    with transaction(request.app.state.sessions) as db:
-        before = settings_store.load(db)
-        values = settings_store.save(db, body.model_dump())
-        directory_ids = db.scalars(select(Directory.id)).all()
-    if values["keep_scans"] < before["keep_scans"]:
-        # In batches, outside the settings' transaction: a large history takes a while to delete.
-        for identifier in directory_ids:
-            scanner(request).prune(identifier, values["keep_scans"])
+    before = settings_store.load(db)
+    proposed = before | body.model_dump(exclude_unset=True)
+    return before, retention.change(
+        db, retention.Policy.from_settings(before), retention.Policy.from_settings(proposed),
+        utcnow().astimezone(config(request).zone),
+    )
+
+
+@router.post("/settings/preview", response_model=RetentionPreviewOut)
+def preview_settings(body: SettingsIn, request: Request, db: MapDB) -> RetentionPreviewOut:
+    _, change = settings_change(body, request, db)
+    return change.preview
+
+
+@router.put("/settings", response_model=SettingsOut)
+def put_settings(body: SettingsIn, request: Request, confirmation: str | None = None) -> SettingsOut:
+    sessions = request.app.state.sessions
+    with scanner(request).storage_lock:
+        with transaction(sessions) as db:
+            before, change = settings_change(body, request, db)
+            change.confirm(db, confirmation)
+            values = settings_store.save(db, body.model_dump(exclude_unset=True))
+        retention.cleanup(sessions, change.expired)
     if values["scan_log_days"] < before["scan_log_days"]:
         scanner(request).sweep_logs(values["scan_log_days"])
     if values["capacity_interval_minutes"] != before["capacity_interval_minutes"]:

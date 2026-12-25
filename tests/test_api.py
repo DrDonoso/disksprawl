@@ -156,6 +156,7 @@ def test_dashboard_needs_two_scans_started_after_an_edit(client: TestClient, tmp
 def test_settings(client: TestClient) -> None:
     current = client.get("/api/settings").json()
     assert current == {"capacity_interval_minutes": 15, "keep_scans": 30, "min_entry_mib": 1,
+                       "keep_weeks": 0, "keep_months": 0,
                        "warn_percent": 80, "critical_percent": 90, "scan_log_days": 30,
                        "timezone": "Etc/UTC"}
     changed = {**current, "keep_scans": 5, "capacity_interval_minutes": 60, "scan_log_days": 3650}
@@ -172,6 +173,15 @@ def test_settings(client: TestClient) -> None:
     for days in (0, 3651):
         assert client.put("/api/settings", json={**changed, "scan_log_days": days},
                           headers=WRITE).json()["fields"] == {"scan_log_days": "invalid"}
+    for key, limit in (("keep_weeks", 520), ("keep_months", 120)):
+        for value in (-1, limit + 1, True, 1.5):
+            assert client.put("/api/settings", json={**changed, key: value},
+                              headers=WRITE).json()["fields"] == {key: "invalid"}
+    assert client.put("/api/settings", json={**changed, "keep_weeks": 520, "keep_months": 120},
+                      headers=WRITE).status_code == 200
+    legacy = {key: value for key, value in changed.items() if key not in ("keep_weeks", "keep_months")}
+    saved = client.put("/api/settings", json=legacy, headers=WRITE).json()
+    assert (saved["keep_weeks"], saved["keep_months"]) == (520, 120)
 
 
 def test_cron_preview(client: TestClient) -> None:

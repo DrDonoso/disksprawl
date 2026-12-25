@@ -49,7 +49,10 @@ def test_favorite_survives_pruning_a_lost_path_and_restart(settings: Settings, t
         general = client.get("/api/settings").json()
         general.pop("timezone")
         general["keep_scans"] = 1
-        assert client.put("/api/settings", json=general, headers=WRITE).status_code == 200
+        preview = client.post("/api/settings/preview", json=general, headers=WRITE).json()
+        assert preview["count"] == 2
+        assert client.put("/api/settings", json=general, headers=WRITE,
+                          params={"confirmation": preview["confirmation"]}).status_code == 200
         with client.app.state.sessions() as db:  # type: ignore[attr-defined]
             assert db.scalar(select(PathNode.id).where(PathNode.name == "Movies")) is None
         assert follow(client, media, "Movies") == favorite
@@ -57,7 +60,7 @@ def test_favorite_survives_pruning_a_lost_path_and_restart(settings: Settings, t
         assert len(short) == 1 and short[0]["latest"]["size"] == 900 * GIB
         assert short[0]["change"] is None
         last = record(client, media, {"": 1000 * GIB, "Movies": 976 * GIB}, tmp_path)
-        retention.prune(client.app.state.sessions, media, 1)  # type: ignore[attr-defined]
+        retention.prune(client.app.state.sessions, media, retention.Policy(1))  # type: ignore[attr-defined]
 
     with TestClient(create_app(settings)) as client:
         result = history(client, media, "Movies")

@@ -68,7 +68,7 @@ def test_retention_keeps_the_latest_detailed_scans(client: TestClient, scan_root
     latest = record(client, directory, AFTER, tmp_path, days_ago=1)
     sessions = client.app.state.sessions  # type: ignore[attr-defined]
     # Batches of two rows: every deletion takes several transactions.
-    retention.prune(sessions, directory, 2, batch=2)
+    retention.prune(sessions, directory, retention.Policy(2), batch=2)
     with sessions() as db:
         detail = dict(db.execute(select(Scan.id, Scan.has_detail)).all())
         assert detail == {old: False, middle: True, latest: True}

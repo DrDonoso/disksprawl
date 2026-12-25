@@ -4,7 +4,7 @@
  * validation, the error format). A request no handler answers gets a 501 and a console error.
  */
 import { http, HttpResponse, type HttpHandler, type JsonBodyType, type PathParams } from 'msw'
-import type { DirectoryIn, FavoriteIn, GrowthRuleIn, SettingsIn, WhatsNewSeenIn } from '../api/schema.gen'
+import type { DirectoryIn, FavoriteIn, GrowthRuleIn, PinIn, SettingsIn, WhatsNewSeenIn } from '../api/schema.gen'
 import { contentDisposition } from './scanLog'
 import { DemoError, DemoStore } from './store'
 
@@ -160,10 +160,18 @@ export const handlers: HttpHandler[] = [
   http.get('/api/directories/:directoryId/scans', route(({ params, url }) => ({
     items: store.scanList(id(params, 'directoryId'), queryInt(url, 'days', 1, 3660), queryInt(url, 'limit', 1, 2000) ?? 500),
   }))),
+  http.get('/api/directories/:directoryId/retained-scans', route(({ params }) => ({
+    items: store.retained(id(params, 'directoryId')),
+  }))),
   http.get('/api/directories/:directoryId/capacity', route(({ params, url }) =>
     store.capacityHistory(id(params, 'directoryId'), queryInt(url, 'days', 1, 3660) ?? 30))),
   http.get('/api/directories/:directoryId/folder-history', route(({ params, url }) =>
     store.folderHistory(id(params, 'directoryId'), url.searchParams.get('path') ?? '', queryInt(url, 'days', 1, 365) ?? 90))),
+  http.get('/api/pins', route(() => ({ items: store.pins() }))),
+  http.put('/api/scans/:scanId/pin', route(async ({ params, request }) => store.pin(id(params, 'scanId'), await body<PinIn>(request)))),
+  http.get('/api/scans/:scanId/unpin-preview', route(({ params }) => store.previewUnpin(id(params, 'scanId')))),
+  http.delete('/api/scans/:scanId/pin', route(({ params, url }) =>
+    store.unpin(id(params, 'scanId'), url.searchParams.get('confirmation')), 204)),
   http.get('/api/scans/:scanId', route(({ params }) => store.scan(id(params, 'scanId')))),
   http.get('/api/scans/:scanId/log', route(({ params }) => {
     const log = store.scanLog(id(params, 'scanId'))
@@ -176,7 +184,8 @@ export const handlers: HttpHandler[] = [
   http.get('/api/settings', route(() => store.settingsOut())),
   http.get('/api/whats-new', route(() => store.whatsNew())),
   http.post('/api/whats-new/seen', route(async ({ request }) => store.markWhatsNewSeen(await body<WhatsNewSeenIn>(request)))),
-  http.put('/api/settings', route(async ({ request }) => store.saveSettings(await body<SettingsIn>(request)))),
+  http.post('/api/settings/preview', route(async ({ request }) => store.previewSettings(await body<SettingsIn>(request)))),
+  http.put('/api/settings', route(async ({ request, url }) => store.saveSettings(await body<SettingsIn>(request), url.searchParams.get('confirmation')))),
   ...Object.keys(UNAVAILABLE_IN_DEMO).map(unavailable),
   unhandledHandler,
 ]

@@ -1402,6 +1402,38 @@
         "title": "OrderIn",
         "type": "object"
       },
+      "PinIn": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "PinIn",
+        "type": "object"
+      },
+      "PinListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ScanReferenceOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "PinListOut",
+        "type": "object"
+      },
       "PreviousScanOut": {
         "properties": {
           "error_count": {
@@ -1833,6 +1865,109 @@
         "title": "QueueOut",
         "type": "object"
       },
+      "RetainedScanListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RetainedScanOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "RetainedScanListOut",
+        "type": "object"
+      },
+      "RetainedScanOut": {
+        "properties": {
+          "directory_id": {
+            "title": "Directory Id",
+            "type": "integer"
+          },
+          "finished_at": {
+            "format": "date-time",
+            "title": "Finished At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "pin_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pin Name"
+          },
+          "reasons": {
+            "items": {
+              "enum": [
+                "recent",
+                "weekly",
+                "monthly",
+                "pinned"
+              ],
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "total_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Bytes"
+          }
+        },
+        "required": [
+          "id",
+          "directory_id",
+          "finished_at",
+          "total_bytes",
+          "pin_name",
+          "reasons"
+        ],
+        "title": "RetainedScanOut",
+        "type": "object"
+      },
+      "RetentionPreviewOut": {
+        "properties": {
+          "confirmation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmation"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "confirmation"
+        ],
+        "title": "RetentionPreviewOut",
+        "type": "object"
+      },
       "ScanError": {
         "properties": {
           "message": {
@@ -2059,6 +2194,17 @@
           "options": {
             "$ref": "#/components/schemas/ScanOptions"
           },
+          "pin_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pin Name"
+          },
           "queued_at": {
             "format": "date-time",
             "title": "Queued At",
@@ -2129,9 +2275,58 @@
           "capacity_used",
           "capacity_free",
           "has_detail",
+          "pin_name",
           "has_log"
         ],
         "title": "ScanOut",
+        "type": "object"
+      },
+      "ScanReferenceOut": {
+        "properties": {
+          "directory_id": {
+            "title": "Directory Id",
+            "type": "integer"
+          },
+          "finished_at": {
+            "format": "date-time",
+            "title": "Finished At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "pin_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pin Name"
+          },
+          "total_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Bytes"
+          }
+        },
+        "required": [
+          "id",
+          "directory_id",
+          "finished_at",
+          "total_bytes",
+          "pin_name"
+        ],
+        "title": "ScanReferenceOut",
         "type": "object"
       },
       "SettingsIn": {
@@ -2149,10 +2344,24 @@
             "title": "Critical Percent",
             "type": "integer"
           },
+          "keep_months": {
+            "default": 0,
+            "maximum": 120.0,
+            "minimum": 0.0,
+            "title": "Keep Months",
+            "type": "integer"
+          },
           "keep_scans": {
             "maximum": 1000.0,
             "minimum": 1.0,
             "title": "Keep Scans",
+            "type": "integer"
+          },
+          "keep_weeks": {
+            "default": 0,
+            "maximum": 520.0,
+            "minimum": 0.0,
+            "title": "Keep Weeks",
             "type": "integer"
           },
           "min_entry_mib": {
@@ -2195,8 +2404,16 @@
             "title": "Critical Percent",
             "type": "integer"
           },
+          "keep_months": {
+            "title": "Keep Months",
+            "type": "integer"
+          },
           "keep_scans": {
             "title": "Keep Scans",
+            "type": "integer"
+          },
+          "keep_weeks": {
+            "title": "Keep Weeks",
             "type": "integer"
           },
           "min_entry_mib": {
@@ -2219,6 +2436,8 @@
         "required": [
           "capacity_interval_minutes",
           "keep_scans",
+          "keep_weeks",
+          "keep_months",
           "min_entry_mib",
           "warn_percent",
           "critical_percent",
@@ -3023,6 +3242,45 @@
         "summary": "Overview"
       }
     },
+    "/api/directories/{directory_id}/retained-scans": {
+      "get": {
+        "operationId": "retained_scans_api_directories__directory_id__retained_scans_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "directory_id",
+            "required": true,
+            "schema": {
+              "title": "Directory Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetainedScanListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retained Scans"
+      }
+    },
     "/api/directories/{directory_id}/scan": {
       "post": {
         "operationId": "scan_now_api_directories__directory_id__scan_post",
@@ -3514,6 +3772,24 @@
         "summary": "Update Growth Rule"
       }
     },
+    "/api/pins": {
+      "get": {
+        "operationId": "pins_api_pins_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PinListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Pins"
+      }
+    },
     "/api/push": {
       "get": {
         "operationId": "push_config_api_push_get",
@@ -3772,6 +4048,140 @@
         "summary": "Scan Log"
       }
     },
+    "/api/scans/{scan_id}/pin": {
+      "delete": {
+        "operationId": "unpin_scan_api_scans__scan_id__pin_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scan_id",
+            "required": true,
+            "schema": {
+              "title": "Scan Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "confirmation",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Confirmation"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Unpin Scan"
+      },
+      "put": {
+        "operationId": "pin_scan_api_scans__scan_id__pin_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scan_id",
+            "required": true,
+            "schema": {
+              "title": "Scan Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PinIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pin Scan"
+      }
+    },
+    "/api/scans/{scan_id}/unpin-preview": {
+      "get": {
+        "operationId": "preview_unpin_api_scans__scan_id__unpin_preview_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scan_id",
+            "required": true,
+            "schema": {
+              "title": "Scan Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetentionPreviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Unpin"
+      }
+    },
     "/api/settings": {
       "get": {
         "operationId": "get_settings_api_settings_get",
@@ -3791,6 +4201,24 @@
       },
       "put": {
         "operationId": "put_settings_api_settings_put",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "confirmation",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Confirmation"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -3824,6 +4252,44 @@
           }
         },
         "summary": "Put Settings"
+      }
+    },
+    "/api/settings/preview": {
+      "post": {
+        "operationId": "preview_settings_api_settings_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetentionPreviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Settings"
       }
     },
     "/api/version": {

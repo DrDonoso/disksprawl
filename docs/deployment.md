@@ -59,8 +59,8 @@ Keep those settings.
 2. Scans that were running when the container stopped are recorded as **interrupted**, and their
    logs say so; queued scans stay in the queue.
 3. Each engine is detected with its version; a missing one appears disabled in the settings.
-4. The schedules are loaded, the capacity of every volume is measured, scan logs older than the
-   days set in **⚙ Settings → General** are deleted, and a scheduled scan missed by less than an
+4. The schedules are loaded, the capacity of every volume is measured, expired
+   [maps](configuration.md#scan-retention) and logs are removed, and a scheduled scan missed by less than an
    hour (during an update, for example) is queued.
 
 `docker compose logs -f app` shows each step and every scan. Each scan also writes its own

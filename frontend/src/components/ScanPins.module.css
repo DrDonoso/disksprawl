@@ -1,0 +1,34 @@
+.heading { overflow-wrap: anywhere; }
+.editor { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.editor select { min-width: 0; }
+.pins {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr));
+  max-height: 350px;
+  overflow-y: auto;
+}
+.pins li {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--surface-2);
+  overflow-wrap: anywhere;
+}
+.label, .links {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--primary);
+  font-weight: 600;
+  font-size: 0.86rem;
+}
+.label svg { flex: none; }
+.links { flex-wrap: wrap; gap: 4px 14px; }
+.links a { padding-block: 6px; text-underline-offset: 3px; }

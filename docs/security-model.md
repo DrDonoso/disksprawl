@@ -144,7 +144,10 @@ so trusting a network that untrusted clients can use would let them evade it. Se
   relative folder path and one size per scan that recorded it, even after the map expires.
   Following reads stored results only. Unfollowing removes the favorite and its extra sizes,
   not the original scans.
-- Deleting a directory deletes its favorites, rules, history and scans' logs. Scans beyond the
+- **Pinned scans** and their names are shared across the installation. A pin keeps a map
+  without extending log expiry. Unpinning removes the name and applies the
+  [retention policy](configuration.md#scan-retention) to the map.
+- Deleting a directory deletes its pins, favorites, rules, history and scans' logs. Scans beyond the
   retention lose their maps; a rule keeps its relative target until edited or deleted.
 
 ## The public demo

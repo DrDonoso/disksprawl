@@ -47,13 +47,19 @@ relative to the current date, so it always looks recent, whatever the day and th
 | **Backups** (`/data/backups`) | ncdu, 1 thread, weekly | A volume above the critical threshold and scans with read errors. |
 | **Documents** (`/data/documents`) | du, every 6 hours | A small volume, and a last attempt that failed because the folder was not mounted. |
 
-A year of scans, capacity measurements every 15 minutes and the usual retention (the last 30 scans
-of each directory keep their folders) make the history and the comparisons realistic. Every name
-is invented.
+The demo starts with a year of scans and capacity measurements every 15 minutes. Its example
+[retention policy](configuration.md#scan-retention) keeps the latest 30 maps, one per closed
+week for 13 weeks and one per closed month for 12 months. The extra rules are off by default
+on a real server. Every name is invented.
+
+In **Documents → History → Pinned scans**, compare **Before reorganizing the NAS** with
+the latest scan. It is older than the most recent 500 attempts. **Show more scans** in History
+shows both retained and summary-only scans. Try pinning another date or shortening a window in
+**⚙ Settings → General** to see the number of maps that would be lost before confirming.
 
 In **Media**, choose **View folder history** for **Movies**. Over 90 days it grows from 860 to
 976 GiB (**+116 GiB**) while Media shrinks. Movies is already followed: move the slider to the
-first reading to see a size without a map, then open a recent point. Try following another
+an older summary-only reading to see a size without a map, then open a recent point. Try following another
 folder, or unfollow Movies to see only the sizes its remaining maps provide. Reloading resets
 the demo's [favorites](configuration.md#folder-history-and-favorites) too.
 

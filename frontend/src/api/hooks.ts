@@ -1,11 +1,11 @@
 import { useCallback } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, download, query } from './client'
+import { ApiError, api, download, query } from './client'
 import type {
   AuthStatusOut, BrowseOut, CapacityHistoryOut, CronPreviewOut, DashboardOut, DiffOut, DirectoryIn, DirectoryListOut,
   DirectorySummaryOut, EngineListOut, FavoriteIn, FavoriteListOut, FavoriteOut, FolderHistoryOut,
   GrowthEvaluationOut, GrowthRuleIn, GrowthRuleListOut, GrowthRuleOut,
-  ProgressOut, ScanListOut, ScanOut, SettingsIn, SettingsOut, TreeOut,
+  PinListOut, ProgressOut, RetainedScanListOut, RetentionPreviewOut, ScanListOut, ScanOut, SettingsIn, SettingsOut, TreeOut,
   VersionOut, WhatsNewOut,
 } from './schema.gen'
 
@@ -35,7 +35,7 @@ export function useDashboard(items: DirectorySummaryOut[], settings: SettingsOut
   ])
   return useQuery({
     queryKey: ['dashboard', sources, settings.warn_percent, settings.critical_percent,
-      settings.capacity_interval_minutes, settings.keep_scans],
+      settings.capacity_interval_minutes, settings.keep_scans, settings.keep_weeks, settings.keep_months],
     queryFn: ({ signal }) => api<DashboardOut>('/dashboard', 'GET', undefined, signal),
   })
 }
@@ -71,6 +71,19 @@ export function useDiff(id: number, path: string, from: number | null, to: numbe
 export const useScans = (id: number, days: number) => useQuery({
   queryKey: ['scans', id, days],
   queryFn: () => api<ScanListOut>(`/directories/${id}/scans${query({ days })}`),
+})
+
+/** The map pickers must not inherit the date and row limits of the history chart. */
+export const useRetainedScans = (id: number) => useQuery({
+  queryKey: ['retained', id],
+  queryFn: ({ signal }) => api<RetainedScanListOut>(`/directories/${id}/retained-scans`, 'GET', undefined, signal),
+  refetchInterval: IDLE_REFRESH,
+})
+
+export const usePins = () => useQuery({
+  queryKey: ['pins'],
+  queryFn: ({ signal }) => api<PinListOut>('/pins', 'GET', undefined, signal),
+  refetchInterval: IDLE_REFRESH,
 })
 
 export function useFolderHistory(summary: DirectorySummaryOut, path: string, days: number) {
@@ -156,7 +169,7 @@ export const useCronPreview = (expression: string | null) => useQuery({
   staleTime: 60_000,
 })
 
-const DIRECTORY_QUERIES = ['overview', 'tree', 'diff', 'scans', 'capacity', 'folder-history']
+const DIRECTORY_QUERIES = ['overview', 'retained', 'tree', 'diff', 'scans', 'capacity', 'folder-history']
 
 /** Refreshes everything that shows a directory after it changed or a scan finished. */
 export function useRefreshDirectory() {
@@ -212,6 +225,7 @@ export function useDeleteDirectory() {
     mutationFn: (id: number) => api<void>(`/directories/${id}`, 'DELETE'),
     onSuccess: async (_, id) => {
       for (const key of DIRECTORY_QUERIES) client.removeQueries({ queryKey: [key, id] })
+      await client.invalidateQueries({ queryKey: ['pins'] })
       await client.invalidateQueries({ queryKey: ['favorites'] })
       await client.invalidateQueries({ queryKey: ['growth-rules'] })
       await client.invalidateQueries({ queryKey: ['directories'] })
@@ -227,16 +241,55 @@ export function useOrderDirectories() {
   })
 }
 
-export function useSaveSettings() {
+export function usePinScan() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (body: SettingsIn) => api<SettingsOut>('/settings', 'PUT', body),
-    onSuccess: result => {
-      const previous = client.getQueryData<SettingsOut>(['settings'])
+    mutationFn: ({ id, name }: { id: number; name: string }) => api<ScanOut>(`/scans/${id}/pin`, 'PUT', { name }),
+    onSettled: () => Promise.all(['pins', 'retained', 'scans', 'overview', 'directories', 'tree', 'diff']
+      .map(key => client.invalidateQueries({ queryKey: [key] }))),
+  })
+}
+
+type RetentionRequest = { target: SettingsIn | number; confirmation?: string | null }
+
+/** A settings save or an unpin. Only the exact change previewed by the server can discard maps. */
+export function useRetentionChange(onSaved: () => void) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ target, confirmation }: RetentionRequest) => {
+      const preview = () => typeof target === 'number'
+        ? api<RetentionPreviewOut>(`/scans/${target}/unpin-preview`)
+        : api<RetentionPreviewOut>('/settings/preview', 'POST', target)
+      if (!confirmation) {
+        const impact = await preview()
+        if (impact.count) return { impact, stale: false }
+      }
+      try {
+        if (typeof target === 'number') {
+          await api<void>(`/scans/${target}/pin${query({ confirmation })}`, 'DELETE')
+          return { settings: null }
+        }
+        return { settings: await api<SettingsOut>(`/settings${query({ confirmation })}`, 'PUT', target) }
+      } catch (error) {
+        if (error instanceof ApiError && error.code === 'retention_confirmation_required') {
+          const impact = await preview()
+          if (impact.count) return { impact, stale: true }
+        }
+        throw error
+      }
+    },
+    onSuccess: async result => {
+      if (result.impact) return
+      const old = client.getQueryData<SettingsOut>(['settings'])
+      const saved = result.settings
       const refresh = ['capacity', 'growth-rules', 'growth-preview']
-      if (!previous || result.keep_scans < previous.keep_scans) refresh.push('scans', 'tree', 'diff', 'folder-history', 'favorites')
-      client.setQueryData(['settings'], result)
-      return Promise.all(refresh.map(key => client.invalidateQueries({ queryKey: [key] })))
+      if (!saved || !old || saved.keep_scans !== old.keep_scans
+        || saved.keep_weeks !== old.keep_weeks || saved.keep_months !== old.keep_months) {
+        refresh.push('scans', 'retained', 'pins', 'tree', 'diff', 'folder-history', 'favorites', 'dashboard', 'directories', 'overview')
+      }
+      if (saved) client.setQueryData(['settings'], saved)
+      await Promise.all(refresh.map(key => client.invalidateQueries({ queryKey: [key] })))
+      onSaved()
     },
   })
 }

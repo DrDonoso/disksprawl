@@ -1,0 +1,11 @@
+{
+  "kind": "new",
+  "en": {
+    "title": "Keep weekly, monthly and pinned maps",
+    "body": "Keep one scan per week or month in Settings → General. Name and pin a scan in History to compare it later. Before you discard maps, DiskSprawl shows how many would be lost."
+  },
+  "es": {
+    "title": "Conserva mapas semanales, mensuales y fijados",
+    "body": "Conserva un escaneo por semana o mes en Ajustes → General. Ponle nombre a un escaneo y fíjalo en el historial para compararlo más adelante. Antes de descartar mapas, DiskSprawl muestra cuántos se perderían."
+  }
+}

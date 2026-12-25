@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from 'react-router'
 import { ApiError, errorMessage } from '../api/client'
-import { useDownloadLog, useOverview, useRefreshDirectory, useScanNow, useScans, useSettings } from '../api/hooks'
+import { useDownloadLog, useOverview, useRefreshDirectory, useRetainedScans, useScanNow, useScans, useSettings } from '../api/hooks'
 import type { DirectorySummaryOut, ScanOut } from '../api/schema.gen'
 import { useI18n } from '../i18n'
 import { failureReason } from '../lib/messages'
@@ -79,6 +79,7 @@ function Directory({ id }: { id: number }) {
   const { t } = useI18n()
   const overview = useOverview(id)
   const scans = useScans(id, 3650)
+  const retained = useRetainedScans(id)
   const settings = useSettings()
   const scanNow = useScanNow()
   const download = useDownloadLog()
@@ -231,11 +232,12 @@ function Directory({ id }: { id: number }) {
     {historical && <strong className="small">{t('cards.current')}</strong>}
     <Cards summary={summary} settings={settings.data} now={now} previous={previous} />
     {last
-      ? <Explorer summary={summary} scans={scans} ref={contents} onHistory={path => openHistory(id, path)} />
+      ? <Explorer summary={summary} scans={retained} ref={contents} onHistory={path => openHistory(id, path)} />
       : !progress && <section className={`card ${styles.empty}`}>
         <h2>{t('directory.emptyTitle')}</h2>
         <p className="muted">{t('directory.emptyText')}</p>
       </section>}
-    <History summary={summary} settings={settings.data} shown={chosen} onOpen={openScan} onHistory={openHistory} />
+    <History summary={summary} settings={settings.data} retained={retained.data?.items}
+      shown={chosen} onOpen={openScan} onHistory={openHistory} />
   </div>
 }

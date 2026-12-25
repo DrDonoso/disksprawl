@@ -20,6 +20,11 @@ afterAll(() => server.close())
 
 const media = (search = '') => renderWithProviders(<DirectoryPage />, { route: `/directories/1${search}`, path: '/directories/:id' })
 
+function keepLatestPair() {
+  const values = { ...demo.settings, keep_scans: 2, keep_weeks: 0, keep_months: 0 }
+  demo.saveSettings(values, demo.previewSettings(values).confirmation)
+}
+
 /** Text as the page shows it once whitespace is normalized (sizes have a non-breaking space). */
 const plain = (text: string) => text.replace(/\s+/g, ' ')
 
@@ -250,13 +255,64 @@ describe('subfolder history', () => {
   })
 })
 
+describe('pinned references', () => {
+  test('History names, renames and unpins a recent scan without losing its map or prompting', async () => {
+    const user = userEvent.setup()
+    const latest = demo.retained(1)[0]
+    media()
+    const table = await screen.findByRole('region', { name: 'Latest scans' })
+    await user.click(await within(table).findByRole('button', { name: `Pin scan from ${formatDateTime(latest.finished_at)}` }))
+    const dialog = within(await screen.findByRole('dialog', { name: 'Pin scan' }))
+    const save = dialog.getByRole('button', { name: 'Pin scan' })
+    await user.type(dialog.getByLabelText('Reference name'), '  ')
+    expect(save).toBeDisabled()
+    await user.type(dialog.getByLabelText('Reference name'), 'Before')
+    await user.click(save)
+    await user.click(await within(table).findByRole('button', { name: 'Edit pinned scan: Before' }))
+    const input = await screen.findByLabelText('Reference name')
+    await user.clear(input)
+    await user.type(input, 'Renamed')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await user.click(await within(table).findByRole('button', { name: 'Edit pinned scan: Renamed' }))
+    await user.click(await screen.findByRole('button', { name: 'Unpin' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(demo.scan(latest.id)).toMatchObject({ has_detail: true, pin_name: null })
+  })
+
+  test('an old pin is available outside History, then a confirmed unpin expires that exact comparison', async () => {
+    const user = userEvent.setup()
+    const [pin] = demo.pins()
+    renderWithProviders(<DirectoryPage />, { route: '/directories/4?days=30', path: '/directories/:id' })
+    const scan = await screen.findByLabelText('Scan')
+    expect(within(scan).getByRole('option', { name: /Before reorganizing/ })).toHaveValue(String(pin.id))
+    await user.click(screen.getByRole('button', { name: /^Pinned scans/ }))
+    const pins = within(screen.getByRole('region', { name: 'Pinned scans' }))
+    await user.click(pins.getByRole('link', { name: 'Compare with latest' }))
+    expect(screen.getByRole('radio', { name: '30 days' })).toBeChecked()
+    expect(await screen.findByLabelText('Compare with')).toHaveValue(String(pin.id))
+    expect(await screen.findByText(/Net change:/)).toBeVisible()
+    await user.click(pins.getByRole('button', { name: /^Edit pinned scan/ }))
+    await user.click(await screen.findByRole('button', { name: 'Unpin' }))
+    const warning = await screen.findByRole('alertdialog')
+    expect(warning).toHaveTextContent('One scan will permanently lose its map')
+    await user.click(within(warning).getByRole('button', { name: 'Cancel' }))
+    expect(demo.pins()).toHaveLength(1)
+    await user.click(screen.getByRole('button', { name: 'Unpin' }))
+    await user.click(await screen.findByRole('button', { name: 'Unpin and discard detail' }))
+    expect(await screen.findByText('This scan no longer keeps its folders.')).toBeVisible()
+    expect(screen.queryByText(/Net change:/)).not.toBeInTheDocument()
+    expect(demo.pins()).toHaveLength(0)
+  })
+})
+
 describe('earlier scans in the treemap', () => {
   test('an expired alert baseline never falls back to a more recent pair', async () => {
     const [latest, , expired] = demo.scanList(1, null, 3)
     const alert = demo.previewGrowth({
       directory_id: 1, path: 'Movies', condition: 'growth', period: 'previous', amount: 25, unit: 'GiB', enabled: true,
     })
-    demo.settings.keep_scans = 2
+    keepLatestPair()
     media(`?view=changes&scan=${latest.id}&from=${expired.id}&folder=${alert.folder_id}`)
     expect(await screen.findByText('This scan no longer keeps its folders.')).toBeVisible()
     expect(screen.queryByText(/Net change:/)).not.toBeInTheDocument()
@@ -308,7 +364,7 @@ describe('earlier scans in the treemap', () => {
     await waitFor(() => expect(within(folders).queryByRole('columnheader', { name: 'Change' })).not.toBeInTheDocument())
 
     // Fewer scans keep their folders, and the page refreshes: only the notice and its way back are left.
-    demo.settings.keep_scans = 2
+    keepLatestPair()
     await client.invalidateQueries()
     expect(await screen.findByText('This scan no longer keeps its folders.')).toBeInTheDocument()
     expect(screen.queryByText(/^Showing an earlier scan/)).not.toBeInTheDocument()

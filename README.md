@@ -103,6 +103,9 @@ and exactly which folders grew or shrank between two scans. It only ever reads y
   and the latest scans with their engine, duration and errors. A point of the size chart or the
   date of a scan opens that scan in the treemap. Inspect either chart with the pointer or
   slider, and filter the list to scans with issues.
+- **[Scan retention](docs/configuration.md#scan-retention)** keeps the latest 30 maps per
+  directory by default. Keep one map per week or month as well, or name and pin a scan in
+  History to compare it with a later scan, even after it leaves the chart.
 - **[Folder history and favorites](docs/configuration.md#folder-history-and-favorites)**: see
   how a subfolder grew even when its directory shrank. Follow it to keep its recorded sizes
   after old maps expire, without scanning it twice.
@@ -268,7 +271,7 @@ describes each one.
 | `IMAGE_TAG` | `latest` | Image tag to run, such as a CalVer release. |
 | `APP_BIND_ADDRESS` | `0.0.0.0` | Host address the port is published on; `127.0.0.1` behind a local reverse proxy. |
 | `APP_PORT` | `7780` | Host port. |
-| `TZ` | `Etc/UTC` | Time zone of the schedules, such as `Europe/Madrid`. |
+| `TZ` | `Etc/UTC` | Time zone of schedules and scan retention, such as `Europe/Madrid`. |
 | `AUTH_PASSWORD` | empty | Single password (at least 12 characters); empty leaves the interface open. |
 | `AUTH_SECRET` | generated | Key that signs session cookies and notifications (at least 32 characters). |
 | `AUTH_COOKIE_SECURE` | `false` | `true` when served over HTTPS. |
@@ -277,7 +280,7 @@ describes each one.
 | `TRUSTED_PROXY_IPS` | `127.0.0.1` | Reverse proxies whose forwarded headers are trusted. |
 
 The schedules and scan methods of each directory, the capacity measurement interval, how many
-scans keep their folders (30 per directory), the smallest folder stored (1 MiB), the volume
+scans keep their folders (the latest 30 per directory by default), the smallest folder stored (1 MiB), the volume
 thresholds (80 % and 90 %) and how many days the scans' logs are kept (30) are set in the
 interface, under **⚙ Settings**, and so are the notifications of each device
 (**⚙ Settings → Notifications**; see [notifications](docs/configuration.md#notifications) for what
