@@ -509,6 +509,8 @@ def test_logs_expire(client: TestClient, scan_root: Path, tmp_path: Path) -> Non
     (scan_root / "a").mkdir()
     directory = add_directory(client, scan_root / "a")
     old, recent = scan(client, directory), scan(client, directory)
+    assert client.put(f"/api/scans/{old['id']}/pin", headers=WRITE,
+                      json={"name": "Before"}).status_code == 200
     old_path, recent_path = log_path(client, old["id"]), log_path(client, recent["id"])
     age(old_path, 31)
     age(recent_path, 29)
@@ -529,6 +531,7 @@ def test_logs_expire(client: TestClient, scan_root: Path, tmp_path: Path) -> Non
     assert not old_path.exists() and recent_path.exists() and log_path(client, running).exists()
     assert not orphan.parent.exists() and unrelated.exists()
     assert client.get(f"/api/scans/{old['id']}").json()["has_log"] is False
+    assert client.get(f"/api/scans/{old['id']}").json()["pin_name"] == "Before"
     assert client.get(f"/api/scans/{old['id']}/log").json() == {"code": "scan_log_not_found"}
     assert client.get(f"/api/scans/{recent['id']}").json()["has_log"] is True
     client.post(f"/api/scans/{running}/cancel", headers=WRITE)

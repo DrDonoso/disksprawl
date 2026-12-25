@@ -11,6 +11,11 @@ function store(now = NOW) {
   return { demo, advance: (ms: number) => { time += ms } }
 }
 
+function keepRecent(demo: DemoStore, keep_scans: number) {
+  const values = { ...demo.settings, keep_scans, keep_weeks: 0, keep_months: 0 }
+  demo.saveSettings(values, demo.previewSettings(values).confirmation)
+}
+
 describe('the synthetic data', () => {
   test('is deterministic and relative to today', () => {
     const first = new DemoStore({ now: () => NOW }).list()
@@ -71,7 +76,7 @@ describe('the synthetic data', () => {
     expect(demo.dashboard().previous[first.scan_id]).toBeUndefined()
     const second = demo.enqueue(4)
     advance(8000)
-    demo.saveSettings({ ...demo.settings, keep_scans: 1 })
+    keepRecent(demo, 1)
     expect(demo.dashboard().previous[second.scan_id]).toMatchObject({ id: first.scan_id, has_detail: false })
   })
 
@@ -102,7 +107,7 @@ describe('the synthetic data', () => {
     const first = demo.scan(before.points[0].scan_id)
     expect(demo.tree(1, null, '').size).toBeLessThan(first.total_bytes ?? 0)
     expect(before.points.some(point => point.size === null && point.status === 'incomplete')).toBe(true)
-    demo.saveSettings({ ...demo.settings, keep_scans: 1 })
+    keepRecent(demo, 1)
     const next = demo.enqueue(1)
     advance(8000)
     const after = movies().points
@@ -141,7 +146,7 @@ describe('the synthetic data', () => {
     expect(evaluation.status).toBe('exceeded')
     const weekly = demo.previewGrowth({ ...body, period: 'week' })
     expect(weekly.from_finished_at).toBe(demo.scanList(1, null, 8)[7].finished_at)
-    demo.settings.keep_scans = 2
+    keepRecent(demo, 2)
     expect(demo.previewGrowth({ ...body, period: 'week' }).status).toBe('missing_detail')
     expect(() => demo.saveGrowthRule({ ...body, amount: 0 }, id)).toThrow('invalid_request')
     expect(() => demo.saveGrowthRule({ ...body, condition: 'size', period: null, unit: '%' }, id)).toThrow('invalid_request')
@@ -229,6 +234,60 @@ describe('validation like the backend', () => {
     expect(code(() => demo.create({ ...body, excludes: ['a/b'] }))).toEqual(['invalid_request', { excludes: 'invalid_exclude' }])
     expect(demo.create({ ...body, engine: 'du', threads: 6 }).directory.threads).toBe(1)
     expect(demo.cronPreview('0 3 * * 1').next_runs.map(run => new Date(run).getUTCDay())).toEqual([1, 1, 1])
+  })
+})
+
+describe('retained maps', () => {
+  test('keeps the latest completion of closed weeks and months, aging idle maps out on Monday', () => {
+    const { demo, advance } = store()
+    const before = demo.retained(1)
+    const weekly = before.filter(scan => scan.reasons.includes('weekly'))
+    const monthly = before.filter(scan => scan.reasons.includes('monthly'))
+    expect(weekly).toHaveLength(13)
+    expect(weekly[0].finished_at).toMatch(/^2026-11-08/)
+    expect(monthly[0].finished_at).toMatch(/^2026-10-31/)
+    expect(monthly[0].reasons).toContain('recent')
+    expect(before[0].reasons).toEqual(['recent'])
+    advance(DAY)
+    const after = demo.retained(1)
+    expect(after[0].reasons).toEqual(['recent', 'weekly'])
+    expect(after.some(scan => scan.id === weekly[12].id)).toBe(false)
+  })
+
+  test('an old named map is still comparable, never recreated after a confirmed unpin', () => {
+    const { demo } = store()
+    const [pin] = demo.pins()
+    expect(demo.scanList(pin.directory_id, null, 500).some(scan => scan.id === pin.id)).toBe(false)
+    expect(demo.diff(pin.directory_id, pin.id, null, '').from_scan.id).toBe(pin.id)
+    const preview = demo.previewUnpin(pin.id)
+    expect(preview.count).toBe(1)
+    expect(() => demo.unpin(pin.id)).toThrow('retention_confirmation_required')
+    demo.pin(pin.id, { name: 'New name' })
+    expect(() => demo.unpin(pin.id, preview.confirmation)).toThrow('retention_confirmation_required')
+    demo.unpin(pin.id, demo.previewUnpin(pin.id).confirmation)
+    expect(demo.scan(pin.id)).toMatchObject({ has_detail: false, pin_name: null, total_bytes: pin.total_bytes })
+    expect(() => demo.pin(pin.id, { name: 'Again' })).toThrow('scan_without_detail')
+    expect(demo.pins()).toEqual([])
+  })
+
+  test('previews are read-only and another pin invalidates a destructive settings edit', () => {
+    const { demo } = store()
+    const values = { ...demo.settings, keep_scans: 1, keep_weeks: 0, keep_months: 0 }
+    const [latest, before] = demo.retained(1)
+    const preview = demo.previewSettings(values)
+    expect(demo.scan(before.id).has_detail).toBe(true)
+    demo.pin(before.id, { name: 'Protected' })
+    expect(() => demo.saveSettings(values, preview.confirmation)).toThrow('retention_confirmation_required')
+    const fresh = demo.previewSettings(values)
+    expect(fresh.count).toBe(preview.count - 1)
+    demo.saveSettings(values, fresh.confirmation)
+    expect(demo.retained(1).map(scan => scan.id)).toEqual([latest.id, before.id])
+    demo.pin(latest.id, { name: 'Latest' })
+    expect(demo.previewUnpin(latest.id)).toEqual({ count: 0, confirmation: null })
+    demo.unpin(latest.id)
+    expect(demo.scan(latest.id).has_detail).toBe(true)
+    demo.remove(1)
+    expect(demo.pins().map(scan => scan.directory_id)).toEqual([4])
   })
 })
 

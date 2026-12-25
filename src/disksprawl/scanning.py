@@ -156,7 +156,7 @@ class Scanner:
         # The scan the worker thread claimed: any other scan marked running was left so by a
         # failure.
         self._current: int | None = None
-        # Imports, pruning, directory removal and changes to favorites share the stored paths.
+        # Serialize imports, retention changes, pruning, directory removal and favorite edits.
         self.storage_lock = threading.Lock()
         self._thread: threading.Thread | None = None
         # The scan worker; tests replace it with a scripted one.
@@ -249,11 +249,20 @@ class Scanner:
     def live(self) -> Live | None:
         return self._live
 
-    def prune(self, directory_id: int, keep: int) -> int:
-        """Keeps the folders of the latest `keep` completed scans of a directory (in batches);
-        returns how many scans lost theirs."""
+    def prune(
+        self, directory_id: int, *, scan_log: ScanLog | None = None, recover: bool = False
+    ) -> None:
+        """Read the current policy under the lock: it may have changed since the import."""
+        started = time.monotonic()
         with self.storage_lock:
-            return retention.prune(self.sessions, directory_id, keep)
+            with self.sessions() as db:
+                policy = retention.Policy.from_settings(settings_store.load(db))
+            pruned = retention.prune(
+                self.sessions, directory_id, policy,
+                now=utcnow().astimezone(self.config.zone), recover=recover,
+            )
+        if pruned and scan_log is not None:
+            scan_log.pruned(pruned, policy.recent, time.monotonic() - started)
 
     def sweep_logs(self, days: int) -> int:
         """Deletes the logs of the scans that ended more than `days` days ago; how many. Each
@@ -549,17 +558,14 @@ class Scanner:
                     live.log.timing = outcome.get("timing")
                     live.log.saving()
                 saving = time.monotonic()
-                keep = self._store_patiently(scan_id, directory_id, path, result_path, outcome)
+                stored = self._store_patiently(scan_id, directory_id, path, result_path, outcome)
                 if live.log is not None:
                     live.log.save_seconds = time.monotonic() - saving
                     # Its end now: pruning a large history can take minutes.
                     self._end_log(scan_id, live.log)
-                if keep is not None:
+                if stored:
                     try:
-                        pruning = time.monotonic()
-                        pruned = self.prune(directory_id, keep)
-                        if pruned and live.log is not None:
-                            live.log.pruned(pruned, keep, time.monotonic() - pruning)
+                        self.prune(directory_id, scan_log=live.log)
                     except Exception:
                         # The scan is stored; the next one prunes again.
                         log.exception("Old scans of directory %s could not be pruned", directory_id)
@@ -677,9 +683,9 @@ class Scanner:
 
     def _store_patiently(
         self, scan_id: int, directory_id: int, path: str, result_path: Path, done: dict[str, Any]
-    ) -> int | None:
+    ) -> bool:
         """`_store`, tried again while the database stays busy: an hour of scanning is not lost
-        to a moment of contention. Returns the scans to keep, or None when nothing was stored."""
+        to a moment of contention. Returns whether the result was stored."""
         delay = RETRY_SECONDS
         for attempt in range(1, STORE_ATTEMPTS + 1):
             try:
@@ -691,17 +697,17 @@ class Scanner:
                 if self._stopping.wait(delay):
                     raise
                 delay *= 2
-        return None
+        return False
 
     def _store(
         self, scan_id: int, directory_id: int, path: str, result_path: Path, done: dict[str, Any]
-    ) -> int | None:
+    ) -> bool:
         # Measured before the transaction: statvfs of a network share can be slow.
         volume = capacity.measure_folder(path, self.config.scan_root, directory_id)
         with self.storage_lock, transaction(self.sessions) as db:
             scan = db.get(Scan, scan_id)
             if scan is None or scan.status != "running":
-                return None
+                return False
             import_entries(db, scan_id, directory_id, result_path)
             scan.total_bytes = int(done["total_bytes"])
             file_count = done.get("file_count")
@@ -716,8 +722,7 @@ class Scanner:
                 scan.capacity_free = volume.free
                 capacity.store(db, directory_id, volume)
             self._close(scan, "completed", None)
-            keep: int = settings_store.load(db)["keep_scans"]
-            return keep
+            return True
 
 
 def import_entries(db: Session, scan_id: int, directory_id: int, result_path: Path) -> int:

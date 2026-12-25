@@ -104,8 +104,9 @@ class Scan(Base):
     capacity_total: Mapped[int | None]
     capacity_used: Mapped[int | None]
     capacity_free: Mapped[int | None]
-    # Whether scan_entries still holds this scan's folders (retention keeps the latest ones).
+    # Whether scan_entries still holds this scan's folders. A named reference keeps them.
     has_detail: Mapped[bool] = mapped_column(Boolean, default=False)
+    pin_name: Mapped[str | None] = mapped_column(String(60))
     # Whether the notifications of this scan's end were queued (none for scans still queued or
     # running). The scans of versions without notifications count as notified.
     notified: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())

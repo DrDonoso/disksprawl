@@ -26,6 +26,7 @@ from .schemas import (
     PreviousScanOut,
     ProgressOut,
     ScanOut,
+    ScanReferenceOut,
     TreeChildOut,
     TreeOut,
 )
@@ -418,13 +419,15 @@ def tree(
 
 
 def previous_detailed(db: Session, scan: Scan) -> Scan | None:
+    if scan.finished_at is None:
+        return None
     return db.scalars(
         select(Scan)
         .where(
             Scan.directory_id == scan.directory_id,
             Scan.has_detail.is_(True),
-            Scan.id != scan.id,
-            Scan.finished_at <= scan.finished_at,
+            (Scan.finished_at < scan.finished_at)
+            | ((Scan.finished_at == scan.finished_at) & (Scan.id < scan.id)),
         )
         .order_by(Scan.finished_at.desc(), Scan.id.desc())
     ).first()
@@ -556,6 +559,15 @@ def scans(db: Session, directory_id: int, days: int | None, limit: int) -> list[
         query = query.where((Scan.finished_at >= since) | Scan.finished_at.is_(None))
     rows = db.scalars(query.order_by(Scan.queued_at.desc(), Scan.id.desc()).limit(limit)).all()
     return [ScanOut.model_validate(scan) for scan in rows]
+
+
+def pins(db: Session) -> list[ScanReferenceOut]:
+    rows = db.execute(
+        select(Scan.id, Scan.directory_id, Scan.finished_at, Scan.total_bytes, Scan.pin_name)
+        .where(Scan.pin_name.is_not(None), Scan.has_detail.is_(True), Scan.status == "completed")
+        .order_by(Scan.finished_at.desc(), Scan.id.desc())
+    )
+    return [ScanReferenceOut.model_validate(row) for row in rows]
 
 
 def _chart_samples(db: Session, directory_id: int, since: datetime) -> Sequence[CapacitySample]:

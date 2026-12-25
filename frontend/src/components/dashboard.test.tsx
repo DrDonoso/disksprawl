@@ -61,7 +61,8 @@ describe('server overview', () => {
   })
 
   test('prioritizes incidents and labels reliable older changes, even when only totals remain', async () => {
-    demo.saveSettings({ ...demo.settings, keep_scans: 1 })
+    const values = { ...demo.settings, keep_scans: 1, keep_weeks: 0, keep_months: 0 }
+    demo.saveSettings(values, demo.previewSettings(values).confirmation)
     const items = demo.list()
     const last = items[3].last_scan
     if (!last?.finished_at || !items[3].last_attempt) throw new Error('Missing Documents result')

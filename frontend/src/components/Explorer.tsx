@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } 
 import { useLocation, useSearchParams } from 'react-router'
 import { ToggleButton, ToggleButtonGroup } from 'react-aria-components'
 import { ApiError, errorMessage } from '../api/client'
-import { useDiff, type useScans, useTree } from '../api/hooks'
+import { useDiff, type useRetainedScans, useTree } from '../api/hooks'
 import type { DirectorySummaryOut, ScanOut } from '../api/schema.gen'
 import { useI18n } from '../i18n'
 import { changeBlocks, comparable, OTHER, parentPath, sizeBlocks, weekEarlier, type Block } from '../lib/blocks'
@@ -23,7 +23,7 @@ export function scanParam(params: URLSearchParams, name: 'scan' | 'from' | 'fold
   return Number.isSafeInteger(value) && value > 0 ? value : null
 }
 
-function scanText(scan: ScanOut): string {
+function scanText(scan: Pick<ScanOut, 'finished_at' | 'total_bytes'>): string {
   return `${formatDateTime(scan.finished_at)} · ${formatBytes(scan.total_bytes)}`
 }
 
@@ -41,7 +41,7 @@ function LatestNotice({ children, onLatest }: { children: ReactNode; onLatest: (
  * treemap, breadcrumbs, the table of the level and the biggest changes since an earlier scan.
  */
 export function Explorer({ summary, scans, ref, onHistory }: {
-  summary: DirectorySummaryOut; scans: ReturnType<typeof useScans>; ref: RefObject<HTMLElement | null>
+  summary: DirectorySummaryOut; scans: ReturnType<typeof useRetainedScans>; ref: RefObject<HTMLElement | null>
   onHistory: (path: string) => void
 }) {
   const { t, language, locale } = useI18n()
@@ -60,25 +60,23 @@ export function Explorer({ summary, scans, ref, onHistory }: {
   const requestedPath = params.get('path') ?? ''
   const folderId = scanParam(params, 'folder')
   const chosen = scanParam(params, 'scan')
-  const detailed = useMemo(
-    () => (scans.data?.items ?? []).filter(scan => scan.status === 'completed' && scan.has_detail),
-    [scans.data],
-  )
+  const detailed = useMemo(() => scans.data?.items ?? [], [scans.data])
   const latest = detailed[0]
   const shown = chosen === null ? latest : detailed.find(scan => scan.id === chosen)
   // The scans it can be compared with: the earlier ones that keep their folders.
-  const earlier = useMemo(() => shown
-    ? detailed.filter(scan => scan.id !== shown.id && Date.parse(scan.finished_at ?? '') <= Date.parse(shown.finished_at ?? ''))
-    : [], [detailed, shown])
-  // A pinned baseline may have expired or fallen outside the list. Never substitute another.
-  const fromParam = scanParam(params, 'from')
-  const from = chosen !== null || earlier.some(scan => scan.id === fromParam) ? fromParam : null
+  const earlier = useMemo(() => shown ? detailed.slice(detailed.indexOf(shown) + 1) : [], [detailed, shown])
+  // An explicit reference may have expired. Let the API report it, never substitute another.
+  const from = scanParam(params, 'from')
   const canCompare = earlier.length > 0 || from !== null
   const week = useMemo(() => weekEarlier(shown, earlier), [shown, earlier])
   const dates = useMemo(() => {
     const short = new Intl.DateTimeFormat(locale, { dateStyle: 'short', timeStyle: 'short' })
-    return new Map(detailed.map(scan => [scan.id, compact && scan.finished_at ? short.format(new Date(scan.finished_at)) : scanText(scan)]))
-  }, [detailed, compact, locale])
+    return new Map(detailed.map(scan => {
+      const date = compact ? short.format(new Date(scan.finished_at)) : scanText(scan)
+      const tiers = scan.reasons.filter(reason => reason === 'weekly' || reason === 'monthly')
+      return [scan.id, [scan.pin_name, date, ...tiers.map(reason => t(`retention.reasons.${reason}`))].filter(Boolean).join(' · ')]
+    }))
+  }, [detailed, compact, locale, t])
   const view: View = params.get('view') === 'changes' && canCompare ? 'changes' : 'size'
   const changes = view === 'changes'
   const tree = useTree(id, requestedPath, chosen, view === 'size', folderId)
@@ -194,7 +192,7 @@ export function Explorer({ summary, scans, ref, onHistory }: {
             onChange={event => go({ scan: Number(event.target.value) || null, from: null })}>
             {chosen !== null && !shown && <option value={chosen}>{pastScan ? scanText(pastScan) : t('shell.loading')}</option>}
             {detailed.map((scan, index) => <option key={scan.id} value={index ? scan.id : ''}>
-              {index || compact ? dates.get(scan.id) : t('treemap.latestScan', { scan: scanText(scan) })}
+              {index || compact ? dates.get(scan.id) : t('treemap.latestScan', { scan: dates.get(scan.id) ?? scanText(scan) })}
             </option>)}
           </select>
         </label>}

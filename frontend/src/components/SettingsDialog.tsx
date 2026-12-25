@@ -118,7 +118,7 @@ export function SettingsDialog({ target, onNavigate, onClose }: {
   }
 
   return <ModalOverlay isOpen isDismissable onOpenChange={open => { if (!open) onClose() }} className={styles.overlay}>
-    <Modal className={styles.modal} data-notifications={tab === 'notifications'}>
+    <Modal className={styles.modal} data-wide={tab !== 'directories'}>
       <Dialog className={styles.dialog} aria-labelledby="settings-title">
         <div className={styles.titleBar}>
           <Heading slot="title" id="settings-title">{t('settings.title')}</Heading>

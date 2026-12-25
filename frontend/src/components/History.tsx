@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { ToggleButton, ToggleButtonGroup } from 'react-aria-components'
 import { errorMessage } from '../api/client'
 import { useCapacityHistory, useDownloadLog, useScans } from '../api/hooks'
-import type { CapacityForecastOut, DirectorySummaryOut, ForecastTargetOut, ScanOut, SettingsOut } from '../api/schema.gen'
+import type { CapacityForecastOut, DirectorySummaryOut, ForecastTargetOut, RetainedScanOut, ScanOut, ScanReferenceOut, SettingsOut } from '../api/schema.gen'
 import { useI18n } from '../i18n'
 import { formatBytes, formatDateTime, formatDelta, formatDuration, formatPercent } from '../lib/format'
 import { comparable } from '../lib/blocks'
@@ -13,6 +13,7 @@ import { Favorites, FolderHistory } from './FolderHistory'
 import { Icon } from './Icon'
 import { InfoTip } from './InfoTip'
 import { ChartState, LineChart, type Point } from './LineChart'
+import { PinDialog, PinList } from './ScanPins'
 import { Notice } from './ui'
 import styles from './History.module.css'
 
@@ -105,6 +106,7 @@ function VolumeForecast({ forecast }: { forecast: CapacityForecastOut }) {
 interface HistoryProps {
   summary: DirectorySummaryOut
   settings?: SettingsOut
+  retained?: RetainedScanOut[]
   /** The scan chosen for the treemap; null when it shows the latest one. */
   shown: number | null
   onOpen: (scan: number | null, target?: { path: string }) => void
@@ -121,10 +123,15 @@ export function History(props: HistoryProps) {
   return <DirectoryHistory {...props} days={days} />
 }
 
-function DirectoryHistory({ summary, settings, shown, onOpen, onHistory, days }: HistoryProps & { days: Range }) {
+function DirectoryHistory({ summary, settings, retained, shown, onOpen, onHistory, days }: HistoryProps & { days: Range }) {
   const { t, locale } = useI18n()
   const directoryId = summary.directory.id
   const [showFavorites, setShowFavorites] = useState(false)
+  const [showPins, setShowPins] = useState(false)
+  const [editing, setEditing] = useState<ScanReferenceOut | null>(null)
+  const maps = useMemo(() => new Map(retained?.map(scan => [scan.id, scan])), [retained])
+  const pins = retained?.filter(scan => scan.pin_name) ?? []
+  const unpinned = retained?.find(scan => !scan.pin_name)
   const [limit, setLimit] = useState(PAGE_SIZE)
   const [issuesOnly, setIssuesOnly] = useState(false)
   const [expanded, setExpanded] = useState<number | null>(null)
@@ -134,14 +141,13 @@ function DirectoryHistory({ summary, settings, shown, onOpen, onHistory, days }:
   const items = scans.data?.items ?? []
   const completed = items.filter(scan => scan.status === 'completed' && scan.finished_at && scan.total_bytes !== null)
   // Choosing the latest scan with folders goes back to the default view, which follows new scans.
-  const latest = items.find(scan => scan.status === 'completed' && scan.has_detail)
-  const open = (id: number) => onOpen(id === latest?.id ? null : id)
+  const open = (id: number) => onOpen(id === summary.last_scan?.id ? null : id)
   const sizePoints: Point[] = completed.slice().reverse().map(scan => ({
     time: new Date(scan.finished_at as string).getTime(),
     value: scan.total_bytes as number,
     label: `${formatDateTime(scan.finished_at)}: ${formatBytes(scan.total_bytes)}`,
     id: scan.id,
-    openable: scan.has_detail,
+    openable: retained ? maps.has(scan.id) : scan.has_detail,
   }))
   const volumePoints: Point[] = (capacity.data?.points ?? []).map(point => ({
     time: new Date(point.measured_at).getTime(),
@@ -165,10 +171,25 @@ function DirectoryHistory({ summary, settings, shown, onOpen, onHistory, days }:
           <Icon name="star" size={16} />{t('folderHistory.favorites')}
           <Icon name={showFavorites ? 'up' : 'down'} size={14} />
         </button>
+        {retained && <button type="button" className="button quiet small" aria-expanded={showPins}
+          onClick={() => setShowPins(!showPins)}>
+          <Icon name="pin" size={16} />{t('retention.pins')} ({pins.length})
+          <Icon name={showPins ? 'up' : 'down'} size={14} />
+        </button>}
       </div>
       <RangePicker days={days} onChange={() => { setLimit(PAGE_SIZE); setExpanded(null) }} />
     </div>
     {showFavorites && <Favorites days={days} onHistory={onHistory} />}
+    {showPins && <section className={styles.pins} aria-labelledby="pinned-scans">
+      <div className={styles.head}>
+        <h3 id="pinned-scans">{t('retention.pins')}</h3>
+        {unpinned && <button type="button" className="button secondary small" onClick={() => setEditing(unpinned)}>
+          <Icon name="plus" size={16} />{t('retention.pin')}
+        </button>}
+      </div>
+      <PinList items={pins} directories={[summary]} onEdit={setEditing} />
+    </section>}
+    {editing && retained && <PinDialog scan={editing} maps={retained} onClose={() => setEditing(null)} />}
     <div className={`${styles.body} ${items.length > 0 ? styles.split : ''}`}>
       <div className={styles.charts}>
         <figure>
@@ -226,13 +247,26 @@ function DirectoryHistory({ summary, settings, shown, onOpen, onHistory, days }:
               {recent.map(scan => {
                 const date = formatDateTime(scan.finished_at ?? scan.started_at ?? scan.queued_at)
                 const current = scan.id === shown
+                const map = maps.get(scan.id)
+                const openable = retained ? Boolean(map) : scan.has_detail
+                const pinLabel = map?.pin_name ? t('retention.editName', { name: map.pin_name }) : t('retention.pinDate', { date })
                 return <tr key={scan.id} className={current ? styles.current : undefined} data-expanded={expanded === scan.id}>
-                  <td className="nowrap">{scan.status === 'completed' && scan.has_detail
+                  <td className="nowrap">{scan.status === 'completed' && openable
                     ? <button type="button" className={styles.open} aria-current={current || undefined} onClick={() => open(scan.id)}>
                       {date} <span className="visually-hidden">({t('history.openHint')})</span>
                     </button>
                     : date}
-                    {scan.status === 'completed' && !scan.has_detail && <span className={`small muted ${styles.summaryOnly}`}>{t('history.summaryOnly')}</span>}
+                    {map && <>
+                      <button type="button" className={styles.pin} aria-label={pinLabel} title={pinLabel}
+                        onClick={() => setEditing(map)}>
+                        <Icon name="pin" size={16} fill={map.pin_name ? 'currentColor' : 'none'} />
+                      </button>
+                      <span className={`muted ${styles.reasons}`}>
+                        {map.pin_name && <strong>{map.pin_name} · </strong>}
+                        {map.reasons.map(reason => t(`retention.reasons.${reason}`)).join(' · ') || t('retention.expiring')}
+                      </span>
+                    </>}
+                    {scan.status === 'completed' && !openable && <span className={`small muted ${styles.summaryOnly}`}>{t('history.summaryOnly')}</span>}
                   </td>
                   <td><StatusCell scan={scan} /></td>
                   <td className={styles.extra}><span>{t('history.columns.trigger')}</span>{t(`history.triggers.${scan.trigger}`)}</td>
@@ -261,6 +295,6 @@ function DirectoryHistory({ summary, settings, shown, onOpen, onHistory, days }:
         {downloadLog.error && <Notice error>{errorMessage(downloadLog.error)}</Notice>}
       </div>}
     </div>
-    {latest && settings && <p className="muted small">{t('history.help', { count: settings.keep_scans })}</p>}
+    {completed.length > 0 && <p className="muted small">{t('history.help')}</p>}
   </section>
 }

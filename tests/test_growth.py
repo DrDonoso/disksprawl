@@ -86,7 +86,7 @@ def test_a_rule_survives_pruning_its_folder_but_not_deleting_its_directory(
     saved = client.post(RULES, headers=WRITE, json=body).json()
     record(client, media, {"": 70}, tmp_path)
     record(client, media, {"": 80}, tmp_path)
-    retention.prune(client.app.state.sessions, media, 2)  # type: ignore[attr-defined]
+    retention.prune(client.app.state.sessions, media, retention.Policy(2))  # type: ignore[attr-defined]
     assert client.get(RULES).json()["items"][0]["evaluation"]["status"] == "missing_folder"
     changed = client.put(f"{RULES}/{saved['id']}", headers=WRITE, json={**body, "amount": 20})
     assert changed.status_code == 200
@@ -129,7 +129,7 @@ def test_week_uses_the_actual_closest_scan_even_if_unusable(
         before.error_count = 0
         before.options = {**OPTIONS, "excludes": ["Downloads"]}
     assert preview(client, weekly)["status"] == "incompatible"
-    retention.prune(sessions, media, 2)
+    retention.prune(sessions, media, retention.Policy(2))
     assert preview(client, weekly)["status"] == "missing_detail"
 
 

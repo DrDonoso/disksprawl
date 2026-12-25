@@ -8,8 +8,10 @@ import type {
   BrowseOut, CapacityForecastOut, CapacityHistoryOut, CapacityOut, CronPreviewOut, DashboardOut, DiffChangeOut, DiffOut, DirectoryIn,
   DirectoryOut, DirectorySummaryOut, EngineOut, FavoriteIn, FavoriteOut, FavoriteSummaryOut, FolderChangeOut,
   FolderHistoryOut, FolderPointOut, ForecastTargetOut, GrowthEvaluationOut, GrowthRuleIn, GrowthRuleOut,
-  ProgressOut, ScanOut, SettingsIn, SettingsOut, TreeOut, WhatsNewOut, WhatsNewSeenIn,
+  PinIn, ProgressOut, RetainedScanOut, RetentionPreviewOut, ScanOut, ScanReferenceOut, SettingsIn, SettingsOut,
+  TreeOut, WhatsNewOut, WhatsNewSeenIn,
 } from '../api/schema.gen'
+import { t } from '../i18n'
 import { comparable, sameMeasurement, weekEarlier } from '../lib/blocks'
 import { BYTE_UNITS, growthUnit, validAmount } from '../lib/growth'
 import {
@@ -30,6 +32,7 @@ export class DemoError extends Error {
 
 type Engine = DirectoryOut['engine']
 type Status = ScanOut['status']
+type General = Omit<SettingsOut, 'timezone'>
 
 interface DemoDirectory {
   directory: DirectoryOut
@@ -63,6 +66,19 @@ const ENGINES: EngineOut[] = [
 
 function iso(time: number): string {
   return new Date(time).toISOString()
+}
+
+function periods(date: Date) {
+  // Subtract calendar dates, not elapsed hours: DST can change the length of a local week.
+  const day = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY
+  return { monday: day - (date.getDay() + 6) % 7, month: date.getFullYear() * 12 + date.getMonth() }
+}
+
+function cleanName(name: string, fields: Record<string, string>): string {
+  const value = typeof name === 'string' ? name.trim().replace(/\s+/g, ' ') : ''
+  if (!value) fields.name = typeof name === 'string' && name.length ? 'name_required' : 'invalid'
+  else if ([...name].length > 60) fields.name = 'invalid'
+  return value
 }
 
 function timezone(): string {
@@ -111,14 +127,17 @@ export class DemoStore {
   private nextRuleId = 1
   private changes = 0
   private whatsNewSeen: string[] | null = null
-  settings: Omit<SettingsOut, 'timezone'> = {
+  private sweepDay: string
+  private lastPreview?: { snapshot: string; confirmation: string }
+  settings: General = {
     capacity_interval_minutes: 15, keep_scans: KEEP_SCANS_DEFAULT, min_entry_mib: 1, warn_percent: 80, critical_percent: 90,
-    scan_log_days: SCAN_LOG_DAYS_DEFAULT,
+    scan_log_days: SCAN_LOG_DAYS_DEFAULT, keep_weeks: 13, keep_months: 12,
   }
 
   constructor({ now = Date.now }: StoreOptions = {}) {
     this.clock = now
     this.start = now()
+    this.sweepDay = new Date(this.start).toDateString()
     this.seed()
   }
 
@@ -192,6 +211,12 @@ export class DemoStore {
           scan.error_sample = model.unreadable.map(path => ({ path, message: 'read error' }))
         }
       })
+      if (directory.id === documents.directory.id) {
+        // Older than 500 attempts and not the last scan of a month.
+        const reference = this.completed(directory.id).find(scan =>
+          Date.parse(scan.finished_at) < now - 180 * DAY && new Date(scan.finished_at).getDate() === 15)
+        if (reference) reference.pin_name = t('demo.referenceName')
+      }
       this.prune(directory.id)
     }
   }
@@ -218,7 +243,7 @@ export class DemoStore {
       file_count: root && scan.engine !== 'du' ? root.files : null,
       dir_count: root?.dirs ?? null,
       error_count: 0,
-      error_sample: [],
+      error_sample: [], pin_name: null,
       message: scan.message,
       capacity_total: volume?.total ?? null,
       capacity_used: volume?.used ?? null,
@@ -309,6 +334,11 @@ export class DemoStore {
 
   private tick() {
     const now = this.clock()
+    const day = new Date(now).toDateString()
+    if (day !== this.sweepDay) {
+      this.sweepDay = day
+      for (const { directory } of this.directories) this.prune(directory.id)
+    }
     for (;;) {
       const running = this.scans.find(scan => scan.status === 'running')
       if (running?.run && now >= running.run.start + running.run.length) {
@@ -370,7 +400,7 @@ export class DemoStore {
         id: this.nextScanId++, directory_id: id, status: 'queued', trigger, engine: entry.directory.engine,
         options: options(entry.directory), queued_at: iso(now), started_at: null, finished_at: null,
         duration_seconds: null, total_bytes: null, file_count: null, dir_count: null, error_count: 0,
-        error_sample: [], message: null, capacity_total: null, capacity_used: null, capacity_free: null,
+        error_sample: [], pin_name: null, message: null, capacity_total: null, capacity_used: null, capacity_free: null,
       }
       this.scans.push(scan)
       this.tick()
@@ -444,19 +474,115 @@ export class DemoStore {
 
   // Scans and their folders
 
-  private completed(id: number): DemoScan[] {
+  private completed(id: number) {
     return this.scans
-      .filter(scan => scan.directory_id === id && scan.status === 'completed')
-      .sort((a, b) => Date.parse(b.finished_at as string) - Date.parse(a.finished_at as string) || b.id - a.id)
+      .filter((scan): scan is DemoScan & { finished_at: string } =>
+        scan.directory_id === id && scan.status === 'completed' && scan.finished_at !== null)
+      .sort((a, b) => Date.parse(b.finished_at) - Date.parse(a.finished_at) || b.id - a.id)
   }
 
-  /** The latest `keep_scans` completed scans of a directory keep their folders. */
   private detailed(id: number): DemoScan[] {
-    return this.completed(id).slice(0, this.settings.keep_scans).filter(scan => this.maps.has(scan.id))
+    return this.completed(id).filter(scan => this.maps.has(scan.id))
+  }
+
+  private selections(directory_id: number, settings: General, now: number, unpin?: number): RetainedScanOut[] {
+    const today = periods(new Date(now))
+    let newer: ReturnType<typeof periods> | undefined
+    const items: RetainedScanOut[] = []
+    for (const [index, scan] of this.completed(directory_id).entries()) {
+      const { id, finished_at, total_bytes } = scan
+      const day = periods(new Date(finished_at))
+      const previous = newer
+      newer = day
+      if (!this.maps.has(id)) continue
+      const reasons: RetainedScanOut['reasons'] = []
+      const weeks = (today.monday - day.monday) / 7
+      const months = today.month - day.month
+      if (index < settings.keep_scans) reasons.push('recent')
+      if (weeks > 0 && weeks <= settings.keep_weeks && day.monday !== previous?.monday) reasons.push('weekly')
+      if (months > 0 && months <= settings.keep_months && day.month !== previous?.month) reasons.push('monthly')
+      const pin_name = id === unpin ? null : scan.pin_name
+      if (pin_name !== null) reasons.push('pinned')
+      items.push({ id, directory_id, finished_at, total_bytes, pin_name, reasons })
+    }
+    return items
   }
 
   private prune(id: number) {
-    for (const scan of this.completed(id).slice(this.settings.keep_scans)) this.maps.delete(scan.id)
+    for (const scan of this.selections(id, this.settings, this.clock())) {
+      if (!scan.reasons.length) this.maps.delete(scan.id)
+    }
+  }
+
+  retained(id: number): RetainedScanOut[] {
+    this.tick()
+    this.get(id)
+    return this.selections(id, this.settings, this.clock())
+  }
+
+  pins(): ScanReferenceOut[] {
+    this.tick()
+    return this.scans.flatMap(({ id, directory_id, finished_at, total_bytes, pin_name }) =>
+      pin_name && finished_at && this.maps.has(id) ? [{ id, directory_id, finished_at, total_bytes, pin_name }] : [])
+      .sort((a, b) => Date.parse(b.finished_at) - Date.parse(a.finished_at) || b.id - a.id)
+  }
+
+  private pinTarget(id: number) {
+    this.tick()
+    const scan = this.scans.find(scan => scan.id === id)
+    if (!scan) throw new DemoError('scan_not_found', 404)
+    if (scan.status !== 'completed') throw new DemoError('scan_not_completed', 409)
+    if (!this.maps.has(id)) throw new DemoError('scan_without_detail', 409)
+    return scan
+  }
+
+  pin(id: number, body: PinIn): ScanOut {
+    const fields: Record<string, string> = {}
+    const name = cleanName(body.name, fields)
+    if (fields.name || Object.keys(body).some(key => key !== 'name')) throw new DemoError('invalid_request', 422, fields)
+    const scan = this.pinTarget(id)
+    scan.pin_name = name
+    return this.out(scan)
+  }
+
+  private impact(settings: General, unpin?: DemoScan) {
+    if (unpin && !unpin.pin_name) throw new DemoError('scan_not_pinned', 409)
+    const now = this.clock()
+    const policy = (s: General) => [s.keep_scans, s.keep_weeks, s.keep_months]
+    const before = policy(this.settings)
+    const after = policy(settings)
+    const expired: number[] = []
+    if (unpin || before.some((value, index) => value !== after[index])) {
+      for (const { directory } of this.directories) {
+        if (unpin && directory.id !== unpin.directory_id) continue
+        for (const scan of this.selections(directory.id, settings, now, unpin?.id)) {
+          if (!scan.reasons.length && (!unpin || scan.id === unpin.id)) expired.push(scan.id)
+        }
+      }
+    }
+    const preview: RetentionPreviewOut = { count: expired.length, confirmation: null }
+    if (expired.length) {
+      const snapshot = JSON.stringify([before, after, unpin?.pin_name, expired.sort((a, b) => a - b)])
+      if (snapshot !== this.lastPreview?.snapshot) this.lastPreview = { snapshot, confirmation: crypto.randomUUID() }
+      preview.confirmation = this.lastPreview.confirmation
+    }
+    return { expired, preview }
+  }
+
+  private confirm(settings: General, confirmation: string | null, unpin?: DemoScan) {
+    const { expired, preview } = this.impact(settings, unpin)
+    if (preview.confirmation !== confirmation) throw new DemoError('retention_confirmation_required', 409)
+    for (const id of expired) this.maps.delete(id)
+  }
+
+  previewUnpin(id: number): RetentionPreviewOut {
+    return this.impact(this.settings, this.pinTarget(id)).preview
+  }
+
+  unpin(id: number, confirmation: string | null = null) {
+    const scan = this.pinTarget(id)
+    this.confirm(this.settings, confirmation, scan)
+    scan.pin_name = null
   }
 
   private capture(scan: DemoScan, folders: Map<string, Entry>) {
@@ -471,7 +597,7 @@ export class DemoStore {
 
   out(scan: DemoScan): ScanOut {
     const { run: _run, ...rest } = scan
-    const detail = scan.status === 'completed' && this.detailed(scan.directory_id).includes(scan)
+    const detail = this.maps.has(scan.id)
     return { ...rest, has_detail: detail, has_log: this.hasLog(scan) }
   }
 
@@ -492,16 +618,15 @@ export class DemoStore {
     const finished = scan.finished_at === null ? null : Date.parse(scan.finished_at)
     const completed = this.completed(scan.directory_id)
     const ended = (item: DemoScan) => Date.parse(item.finished_at as string)
-    // Once a scan completes, the oldest scan beyond the latest `keep_scans` loses its folders.
-    const older = finished === null ? 0 : completed.filter(item => item.id !== scan.id && ended(item) < finished).length
     const keep = this.settings.keep_scans
+    const displaced = scan.status === 'completed' ? completed[completed.findIndex(item => item.id === scan.id) + keep] : undefined
     return scanLog({
       scan: this.out(scan), directory, engine: ENGINES.find(engine => engine.id === scan.engine),
       minMib: this.settings.min_entry_mib, zone: this.timezone,
       stored: scan.status === 'completed' ? this.folders(scan.directory_id, scan).size : null,
       folders: finished === null ? undefined : snapshot(model, finished),
       previous: completed.find(item => ended(item) <= started) ?? null,
-      pruned: scan.status === 'completed' && older >= keep ? { scans: 1, keep } : undefined,
+      pruned: displaced && !this.maps.has(displaced.id) ? { scans: 1, keep } : undefined,
     })
   }
 
@@ -576,9 +701,10 @@ export class DemoStore {
     let before: DemoScan
     if (fromId !== null) before = this.detailedScan(id, fromId)
     else {
-      const earlier = this.detailed(id).filter(scan => scan.id !== after.id && Date.parse(scan.finished_at as string) <= Date.parse(after.finished_at as string))
-      if (!earlier.length) throw new DemoError('no_previous_scan', 404)
-      before = earlier[0]
+      const maps = this.detailed(id)
+      const earlier = maps[maps.indexOf(after) + 1]
+      if (!earlier) throw new DemoError('no_previous_scan', 404)
+      before = earlier
     }
     const path = this.folderPath(id, rawPath, folder)
     const old = this.folders(id, before)
@@ -706,7 +832,7 @@ export class DemoStore {
     }
     if (!current || failed || current.error_count) return result
     const earlier = this.completed(id).slice(1)
-    const baseline = rule.period === 'week' ? weekEarlier(current, earlier) : rule.period ? earlier[0] : undefined
+    const baseline = rule.period === 'week' ? weekEarlier<DemoScan>(current, earlier) : rule.period ? earlier[0] : undefined
     if (baseline) {
       result.from_scan_id = baseline.id
       result.from_finished_at = baseline.finished_at
@@ -833,9 +959,7 @@ export class DemoStore {
 
   private validate(body: DirectoryIn, current: number | null): Omit<DirectoryOut, 'id' | 'position' | 'created_at' | 'updated_at'> {
     const fields: Record<string, string> = {}
-    const name = typeof body.name === 'string' ? body.name.split(/\s+/).filter(Boolean).join(' ') : ''
-    if (!name) fields.name = typeof body.name === 'string' && body.name.length ? 'name_required' : 'invalid'
-    else if (name.length > 60) fields.name = 'invalid'
+    const name = cleanName(body.name, fields)
     const engine = body.engine ?? 'native'
     if (!MAX_THREADS[engine]) fields.engine = 'invalid'
     const threads = body.threads ?? 2
@@ -913,20 +1037,34 @@ export class DemoStore {
     return this.list()
   }
 
-  saveSettings(body: SettingsIn): SettingsOut {
+  private validatedSettings(body: SettingsIn): General {
+    const values = { keep_weeks: this.settings.keep_weeks, keep_months: this.settings.keep_months, ...body }
     const limits: Readonly<Record<keyof SettingsIn, [number, number]>> = {
       capacity_interval_minutes: [1, 1440], keep_scans: [1, 1000], min_entry_mib: [1, 1024], warn_percent: [1, 99], critical_percent: [2, 100],
-      scan_log_days: [1, 3650],
+      scan_log_days: [1, 3650], keep_weeks: [0, 520], keep_months: [0, 120],
     }
     const fields: Record<string, string> = {}
-    for (const [key, [low, high]] of Object.entries(limits)) {
-      const value = (body as unknown as Record<string, unknown>)[key]
+    for (const key of Object.keys(body)) if (!Object.hasOwn(limits, key)) fields[key] = 'extra_forbidden'
+    for (const key of Object.keys(limits) as (keyof General)[]) {
+      const [low, high] = limits[key]
+      const value = values[key]
       if (typeof value !== 'number' || !Number.isInteger(value) || value < low || value > high) fields[key] = 'invalid'
     }
     if (Object.keys(fields).length) throw new DemoError('invalid_request', 422, fields)
     if (body.critical_percent <= body.warn_percent) throw new DemoError('thresholds_out_of_order', 422, { critical_percent: 'thresholds_out_of_order' })
-    this.settings = { ...body }
-    for (const { directory } of this.directories) this.prune(directory.id)
+    return values
+  }
+
+  previewSettings(body: SettingsIn): RetentionPreviewOut {
+    this.tick()
+    return this.impact(this.validatedSettings(body)).preview
+  }
+
+  saveSettings(body: SettingsIn, confirmation: string | null = null): SettingsOut {
+    this.tick()
+    const values = this.validatedSettings(body)
+    this.confirm(values, confirmation)
+    this.settings = values
     return this.settingsOut()
   }
 

@@ -242,9 +242,10 @@ the options it used and the capacity of the volume. It also stores every folder 
 folders and the files directly inside a folder appear together as "Loose files and small folders".
 The totals always include them.
 
-The last **30** completed scans of each directory keep their folders (also adjustable), for the
-treemap and comparisons. Older scans keep their totals and the recorded sizes of
-[followed folders](configuration.md#folder-history-and-favorites), not the maps. Following a
+The last **30** completed scans of each directory keep their folders by default, for the
+treemap and comparisons. [Scan retention](configuration.md#scan-retention) can also keep
+weekly, monthly and pinned maps. Expired scans keep their totals and the recorded sizes of
+[followed folders](configuration.md#folder-history-and-favorites). Following a
 folder uses the same scan results and storage minimum. Deleting a directory deletes its history,
 never your files.
 

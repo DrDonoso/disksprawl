@@ -256,6 +256,14 @@ export interface OrderIn {
   ids: number[]
 }
 
+export interface PinIn {
+  name: string
+}
+
+export interface PinListOut {
+  items: ScanReferenceOut[]
+}
+
 export interface PreviousScanOut {
   error_count: number
   finished_at: string
@@ -329,6 +337,24 @@ export interface QueueOut {
   items: ProgressOut[]
 }
 
+export interface RetainedScanListOut {
+  items: RetainedScanOut[]
+}
+
+export interface RetainedScanOut {
+  directory_id: number
+  finished_at: string
+  id: number
+  pin_name: string | null
+  reasons: ('recent' | 'weekly' | 'monthly' | 'pinned')[]
+  total_bytes: number | null
+}
+
+export interface RetentionPreviewOut {
+  confirmation: string | null
+  count: number
+}
+
 export interface ScanError {
   message: string
   path: string
@@ -365,6 +391,7 @@ export interface ScanOut {
   id: number
   message: string | null
   options: ScanOptions
+  pin_name: string | null
   queued_at: string
   started_at: string | null
   status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled' | 'interrupted'
@@ -372,10 +399,20 @@ export interface ScanOut {
   trigger: 'scheduled' | 'manual'
 }
 
+export interface ScanReferenceOut {
+  directory_id: number
+  finished_at: string
+  id: number
+  pin_name: string | null
+  total_bytes: number | null
+}
+
 export interface SettingsIn {
   capacity_interval_minutes: number
   critical_percent: number
+  keep_months?: number
   keep_scans: number
+  keep_weeks?: number
   min_entry_mib: number
   scan_log_days: number
   warn_percent: number
@@ -384,7 +421,9 @@ export interface SettingsIn {
 export interface SettingsOut {
   capacity_interval_minutes: number
   critical_percent: number
+  keep_months: number
   keep_scans: number
+  keep_weeks: number
   min_entry_mib: number
   scan_log_days: number
   timezone: string

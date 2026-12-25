@@ -102,6 +102,13 @@ test('add a directory, scan it, explore the treemap and see what changed', async
   await change.click()
   await expect(changes).toBeChecked()
   await expect(page.getByText(/^From .+ to .+$/)).toBeVisible()
+  await page.getByRole('region', { name: 'Latest scans' }).getByRole('button', { name: /^Pin scan from/ }).last().click()
+  const reference = page.getByRole('dialog', { name: 'Pin scan' })
+  await reference.getByLabel('Reference name').fill('Before the changes')
+  await reference.getByRole('button', { name: 'Pin scan' }).click()
+  await expect(reference).toBeHidden()
+  await page.reload()
+  await expect(page.getByRole('combobox', { name: 'Compare with' }).locator('option:checked')).toContainText('Before the changes')
   expect(errors).toEqual([])
 })
 
@@ -122,6 +129,8 @@ test('settings explain every option, and the menu remembers being hidden', async
   await expectAccessible(page)
   await dialog.getByRole('tab', { name: 'General' }).click()
   await expect(dialog.getByLabel('Detailed scans kept per directory', { exact: true })).toHaveValue('30')
+  await expect(dialog.getByRole('switch', { name: 'Keep weekly scans' })).not.toBeChecked()
+  await expect(dialog.getByRole('switch', { name: 'Keep monthly scans' })).not.toBeChecked()
   // The language is chosen in the top bar only.
   await expect(dialog.getByLabel('Language', { exact: true })).toHaveCount(0)
   await expectAccessible(page)

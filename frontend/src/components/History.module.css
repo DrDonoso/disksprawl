@@ -190,6 +190,28 @@
 .filter { display: flex; align-items: center; gap: 6px; min-height: 40px; font-size: 0.9rem; cursor: pointer; }
 .filter input { accent-color: var(--primary); width: 17px; height: 17px; }
 .summaryOnly { display: block; font-size: 0.8rem; }
+.pins { display: grid; gap: 10px; min-width: 0; }
+.pin {
+  display: inline-grid;
+  vertical-align: middle;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--primary);
+  width: 32px;
+  height: 32px;
+  margin: -4px 0 -4px 4px;
+  cursor: pointer;
+}
+.pin:hover { background: var(--selected); }
+.reasons {
+  display: block;
+  font-size: 0.8rem;
+  max-width: 28ch;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .more { justify-self: start; }
 .issue { max-width: 40ch; overflow-wrap: anywhere; }
 .issue summary { cursor: pointer; }

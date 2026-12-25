@@ -1,5 +1,4 @@
-"""Scheduled work with APScheduler: each directory's cron, the capacity measurements and the expiry
-of scan logs."""
+"""Scheduled work: directory scans, capacity measurements and map and log expiry."""
 
 import logging
 import threading
@@ -25,6 +24,7 @@ CAPACITY_JOB = "capacity"
 # Scan logs older than the `scan_log_days` setting are deleted at startup and then every hour.
 LOGS_JOB = "scan-logs"
 LOGS_INTERVAL_HOURS = 1
+RETENTION_JOB = "scan-retention"
 # Capacity samples older than this are deleted (the history chart shows a year at most).
 CAPACITY_RETENTION = timedelta(days=400)
 # A scheduled scan that cannot be queued because the database is busy is tried again, this many
@@ -64,6 +64,13 @@ class Scheduler:
                 self.sync(directory)
             minutes = settings_store.load(db)["capacity_interval_minutes"]
         self.schedule_capacity(minutes, run_now=True)
+        self.scheduler.add_job(
+            self.sweep_maps,
+            cron.trigger("0 0 * * *", self.config.zone),
+            id=RETENTION_JOB,
+            replace_existing=True,
+            next_run_time=utcnow(),
+        )
         self.scheduler.add_job(
             self.sweep_logs,
             IntervalTrigger(hours=LOGS_INTERVAL_HOURS, timezone=self.config.zone),
@@ -162,6 +169,18 @@ class Scheduler:
                 )
                 if self._stopping.wait(ENQUEUE_RETRY_SECONDS):
                     return
+
+    def sweep_maps(self) -> None:
+        """Expire closed periods even on idle directories, at startup and local midnight."""
+        with self.sessions() as db:
+            directories = db.scalars(select(Directory.id)).all()
+        for directory_id in directories:
+            if self._stopping.is_set():
+                return
+            try:
+                self.scanner.prune(directory_id, recover=True)
+            except Exception:
+                log.exception("Expired maps of directory %s could not be removed", directory_id)
 
     def sweep_logs(self) -> None:
         """Deletes the scan logs that expired. A failure is logged; the next hour tries again."""

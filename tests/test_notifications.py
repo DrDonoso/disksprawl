@@ -592,7 +592,7 @@ def test_a_local_spike_is_told_once_in_each_opted_in_language(
     evidence = f"/api/directories/{media}/diff?to={after}&from={before}&folder={params['folder'][0]}"
     diff = client.get(evidence).json()
     assert (diff["path"], diff["before"], diff["after"]) == ("Movies", 945 * GIB, 976 * GIB)
-    retention.prune(sessions(client), media, 1)
+    retention.prune(sessions(client), media, retention.Policy(1))
     assert client.get(evidence).json()["code"] == "scan_without_detail"
 
 

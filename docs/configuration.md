@@ -14,6 +14,7 @@ the web interface.
 - [Host names and reverse proxies](#host-names-and-reverse-proxies)
 - [Folders to analyze](#folders-to-analyze)
 - [Settings in the interface](#settings-in-the-interface)
+- [Scan retention](#scan-retention)
 - [Folder history and favorites](#folder-history-and-favorites)
 - [Volume forecast](#volume-forecast)
 - [Scan logs](#scan-logs)
@@ -39,7 +40,7 @@ time zone or a malformed host name.
 | `IMAGE_TAG` | `latest` | Image tag to run. |
 | `APP_BIND_ADDRESS` | `0.0.0.0` | Host address the web interface is published on. |
 | `APP_PORT` | `7780` | Host port. |
-| `TZ` | `Etc/UTC` | Time zone of the schedules and of the dates shown as server time. |
+| `TZ` | `Etc/UTC` | Time zone of schedules, scan retention and dates shown as server time. |
 | `AUTH_PASSWORD` | empty | Single password for the web interface; empty leaves it open. |
 | `AUTH_SECRET` | generated | Key that signs the session cookies and the notifications. |
 | `AUTH_COOKIE_SECURE` | `false` | Session cookie over HTTPS only, and HSTS. |
@@ -158,7 +159,9 @@ checks the expression as you type and shows its next three runs in server time, 
 | Setting | Default | Range | Notes |
 | --- | --- | --- | --- |
 | Capacity measurement | 15 minutes | 1–1440 | How often each volume's used and free space is measured (`statvfs`, without walking any folder). Scans measure it too. |
-| Detailed scans kept per directory | 30 | 1–1000 | Older scans keep their totals and the sizes of [followed folders](#folder-history-and-favorites). |
+| Detailed scans kept per directory | 30 | 1–1000 | The most recent completed scans that keep their maps. |
+| Keep weekly scans | off | 1–520 weeks | Last completed scan of each previous Monday–Sunday week. |
+| Keep monthly scans | off | 1–120 months | Last completed scan of each previous calendar month. |
 | Smallest folder stored | 1 MiB | 1–1024 | Smaller folders count in the totals and appear as "loose files and small folders". |
 | Warning threshold | 80 % | 1–99 | From this use on, a volume's bar turns amber. |
 | Critical threshold | 90 % | 2–100 | From this use on, it turns red. Must be above the warning threshold. |
@@ -167,6 +170,47 @@ checks the expression as you type and shows its next three runs in server time, 
 **⚙ Settings → Notifications** (also the bell in the top bar) turns on the notifications of the
 browser or phone it is opened on, and chooses which ones it gets. Unlike General, changes here
 apply immediately to this device only: see below.
+
+## Scan retention
+
+**⚙ Settings → General** sets one policy for the whole installation. DiskSprawl applies it
+separately to each directory. New installations and upgrades keep just the latest completed
+scans (30 by default) unless you enable a calendar rule or pin a scan.
+
+For example, with four scans a day, 30 maps cover about a week. Enable **Keep weekly scans**
+for 13 weeks and **Keep monthly scans** for 12 months to keep comparison points farther back.
+Each extra map takes space in the database. If a scan matches several rules its folders are
+stored only once, and an older pin never replaces one of the latest 30.
+
+- Periods follow [server time](#time-zone), not the browser. Only **closed** periods count:
+  on a Wednesday the most recent week is the Monday through Sunday just past. An empty week
+  or month stays empty; DiskSprawl doesn't go farther back to fill it.
+- The last completion in the period wins, with the higher scan ID breaking a tie. A completed
+  scan with read errors still counts; check the warning before comparing. Failed, cancelled
+  and interrupted scans don't count.
+- In **History**, the reasons below a date explain why its map remains. Use the pin beside a
+  date or **Pinned scans → Pin scan** to choose any available map and name it (1–60 characters).
+  Pins are shared by everyone on this installation, with no limit or expiry. In **Pinned scans**,
+  edit the name or choose **Unpin** to remove the name and apply the usual rules immediately.
+- Find pins outside the chart period in **History → Pinned scans** or across directories in
+  **General**. **Compare with latest** opens that exact reference against the most recent map.
+  Both map selectors include older retained scans, regardless of how many scans ran since.
+
+Before saving a policy or unpinning, DiskSprawl asks for confirmation if any maps would be
+lost. **Summary only** means the map cannot be restored, even by increasing a window. Historical
+totals and recorded sizes of [followed folders](#folder-history-and-favorites) remain.
+DiskSprawl also checks for expiry after a scan completes, at startup and at midnight server
+time, even for idle directories. Pins do not extend [scan log](#scan-logs) expiry. Removing a
+directory removes its history, including its pins, never the source files.
+
+**API clients:** `keep_weeks` and `keep_months` are zero when off; omitting them from
+`PUT /api/settings` preserves the current values. Send the proposed settings to
+`POST /api/settings/preview`, or use `GET /api/scans/{id}/unpin-preview` before
+`DELETE /api/scans/{id}/pin`. If `count` is positive, show it to the user and, only after
+confirmation, pass the returned `confirmation` as a query parameter on the write. A missing
+or stale confirmation returns HTTP 409 without applying the change. Preview again; the
+affected scans can change even when the count does not. Downgrading the database removes
+the pin names and calendar settings; an older release can then expire those maps.
 
 ## Folder history and favorites
 
@@ -260,8 +304,8 @@ adding up the results and saving them. With the Native engine it also lists the 
 took longest to read, without their subfolders, and the reading time of the 15 first-level folders
 that took longest, each with its subfolders, and below each one up to 5 of its own subfolders, those
 that took at least 1 % of the reading. With several threads these times are added up over the
-threads, so they can add up to more than the scan took. When older scans lose their folders (beyond
-**Detailed scans kept per directory**), a last line says how long removing them took. A shortened
+threads, so they can add up to more than the scan took. When older scans lose their folders under
+the [retention policy](#scan-retention), a last line says how long removing them took. A shortened
 example:
 
 ```text

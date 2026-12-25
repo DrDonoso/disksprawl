@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { en } from '../src/i18n/locales/en'
 import { es } from '../src/i18n/locales/es'
 import type { Dictionary, Messages } from '../src/i18n/types'
+import { NOW } from '../src/test/clock'
 
 type Texts = Messages<Dictionary>
 
@@ -153,7 +154,39 @@ for (const [language, messages] of [['en', en], ['es', es]] as [string, Texts][]
     await expectAccessible(page)
   })
 
+  test(`retention shows named comparisons and summary-only scans (${language})`, async ({ page }) => {
+    if (language === 'es') await page.setViewportSize({ width: 390, height: 844 })
+    await page.addInitScript(value => localStorage.setItem('disksprawl_language', value), language)
+    await enter(page, '/?settings=general', messages)
+    const settings = page.getByRole('dialog', { name: messages.settings.title })
+    const text = messages.retention
+    await expect(settings.getByRole('spinbutton', { name: text.weeks })).toHaveValue('13')
+    await expect(settings.getByRole('spinbutton', { name: text.months })).toHaveValue('12')
+    await expect(settings).toContainText(messages.demo.referenceName)
+    await settings.getByRole('link', { name: text.compare }).press('Enter')
+    const compare = page.getByRole('combobox', { name: messages.treemap.compareWith })
+    await expect(compare.locator('option:checked')).toContainText(messages.demo.referenceName)
+    await expect(page.getByRole('radio', { name: messages.treemap.changes })).toBeChecked()
+    const scans = page.getByRole('region', { name: messages.history.recent })
+    for (let i = 0; i < 3; i++) await page.getByRole('button', { name: messages.history.more }).click()
+    await expect(scans.getByText(messages.history.summaryOnly).first()).toBeVisible()
+    await page.getByRole('button', { name: text.pins }).click()
+    const pins = page.getByRole('region', { name: text.pins })
+    await pins.getByRole('button', { name: fill(text.editName, messages.demo.referenceName) }).click()
+    const edit = page.getByRole('dialog', { name: text.edit })
+    await edit.getByRole('button', { name: text.unpin }).click()
+    const warning = page.getByRole('alertdialog')
+    await expect(warning).toContainText(text.loss.one)
+    await expectAccessible(page)
+    await warning.getByRole('button', { name: messages.common.cancel }).click()
+    await edit.getByRole('button', { name: messages.common.cancel }).click()
+    await expect(pins).toContainText(messages.demo.referenceName)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  })
+
   test(`folder history opens the right map and keeps favorites across directories (${language})`, async ({ page }) => {
+    // Its first reading must not fall on a weekly or monthly representative.
+    await page.clock.setSystemTime(NOW)
     const phone = language === 'es'
     if (phone) await page.setViewportSize({ width: 390, height: 844 })
     await page.addInitScript(value => localStorage.setItem('disksprawl_language', value), language)

@@ -1,0 +1,25 @@
+.retention {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 12px;
+}
+.window {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+.window input { max-width: 110px; }
+.pins { align-content: start; grid-template-columns: minmax(0, 1fr); }
+.note {
+  padding: 10px 14px;
+  border-radius: var(--radius-small);
+  background: var(--surface-2);
+}
+.storage { grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr)); }
+@media (max-width: 760px) {
+  .retention { grid-template-columns: minmax(0, 1fr); }
+}

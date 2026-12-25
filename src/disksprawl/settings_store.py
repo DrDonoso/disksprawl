@@ -10,8 +10,10 @@ from .schemas import MAX_SEEN_NOTES
 DEFAULTS: dict[str, int] = {
     # Minutes between measurements of each volume's capacity.
     "capacity_interval_minutes": 15,
-    # Completed scans of each directory that keep their folders (older ones keep the summary).
+    # Recent completed scans and optional closed calendar periods per directory.
     "keep_scans": 30,
+    "keep_weeks": 0,
+    "keep_months": 0,
     # Folders smaller than this (MiB) are not stored; they count in their parent's total.
     "min_entry_mib": 1,
     # Volume usage that shows a warning, and a critical alert.
@@ -23,6 +25,8 @@ DEFAULTS: dict[str, int] = {
 LIMITS: dict[str, tuple[int, int]] = {
     "capacity_interval_minutes": (1, 1440),
     "keep_scans": (1, 1000),
+    "keep_weeks": (0, 520),
+    "keep_months": (0, 120),
     "min_entry_mib": (1, 1024),
     "warn_percent": (1, 99),
     "critical_percent": (2, 100),

@@ -33,6 +33,33 @@ def migration_config(path: Path) -> Config:
     return config
 
 
+def test_retention_downgrade_preserves_scans_and_favorites(settings: Settings, tmp_path: Path) -> None:
+    with TestClient(create_app(settings)) as client:
+        directory = new_directory(client, "Media")
+        scan = record(client, directory, {"": 300, "Movies": 200}, tmp_path)
+        assert client.post("/api/favorites", headers=WRITE,
+                           json={"directory_id": directory, "path": "Movies"}).status_code == 201
+        with sqlite3.connect(settings.database_path) as db:
+            db.execute("UPDATE scans SET pin_name = 'Reference' WHERE id = ?", (scan,))
+            db.executemany("INSERT INTO settings (key, value) VALUES (?, ?)",
+                           [("keep_scans", 5), ("keep_weeks", 13), ("keep_months", 12)])
+
+    command.downgrade(migration_config(settings.database_path), "0007")
+    with sqlite3.connect(settings.database_path) as db:
+        assert "pin_name" not in {row[1] for row in db.execute("PRAGMA table_info(scans)")}
+        assert db.execute("SELECT key FROM settings WHERE key LIKE 'keep_%'").fetchall() == [
+            ("keep_scans",)
+        ]
+        assert not db.execute("PRAGMA foreign_key_check").fetchall()
+
+    with TestClient(create_app(settings)) as client:
+        current = client.get("/api/settings").json()
+        assert (current["keep_scans"], current["keep_weeks"], current["keep_months"]) == (5, 0, 0)
+        tree = client.get(f"/api/directories/{directory}/tree", params={"scan": scan}).json()
+        assert tree["scan"]["pin_name"] is None and tree["size"] == 300
+        assert client.get("/api/favorites").json()["items"][0]["latest"]["size"] == 200
+
+
 def test_downgrading_favorites_keeps_the_original_scan(settings: Settings, tmp_path: Path) -> None:
     with TestClient(create_app(settings)) as client:
         media = new_directory(client, "Media")

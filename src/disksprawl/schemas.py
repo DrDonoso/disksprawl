@@ -62,8 +62,18 @@ class ScanOptions(Contract):
     excludes: list[str]
 
 
+def clean_name(value: str) -> str:
+    value = " ".join(value.split())
+    if not value:
+        raise ValueError("name_required")
+    return value
+
+
+Name = Annotated[str, StringConstraints(min_length=1, max_length=60), AfterValidator(clean_name)]
+
+
 class DirectoryIn(Input):
-    name: str = Field(min_length=1, max_length=60)
+    name: Name
     path: str = Field(min_length=1, max_length=4096)
     enabled: bool = True
     # Five-field cron expression in the server's time zone; null scans only on demand.
@@ -75,14 +85,6 @@ class DirectoryIn(Input):
     measure: Measure = "apparent"
     one_filesystem: bool = True
     excludes: list[str] = Field(default_factory=lambda: list(DEFAULT_EXCLUDES))
-
-    @field_validator("name")
-    @classmethod
-    def clean_name(cls, value: str) -> str:
-        value = " ".join(value.split())
-        if not value:
-            raise ValueError("name_required")
-        return value
 
     @field_validator("excludes")
     @classmethod
@@ -149,6 +151,7 @@ class ScanOut(Contract):
     capacity_used: int | None
     capacity_free: int | None
     has_detail: bool
+    pin_name: str | None
     # Whether the scan's log file can be downloaded (GET /api/scans/{id}/log): every scan that
     # started has one until it expires.
     has_log: bool
@@ -156,6 +159,38 @@ class ScanOut(Contract):
 
 class ScanListOut(Contract):
     items: list[ScanOut]
+
+
+class PinIn(Input):
+    name: Name
+
+
+class ScanReferenceOut(Contract):
+    id: int
+    directory_id: int
+    finished_at: datetime
+    total_bytes: int | None
+    pin_name: str | None
+
+
+class PinListOut(Contract):
+    items: list[ScanReferenceOut]
+
+
+RetentionReason = Literal["recent", "weekly", "monthly", "pinned"]
+
+
+class RetainedScanOut(ScanReferenceOut):
+    reasons: list[RetentionReason]
+
+
+class RetainedScanListOut(Contract):
+    items: list[RetainedScanOut]
+
+
+class RetentionPreviewOut(Contract):
+    count: int
+    confirmation: str | None
 
 
 class ProgressOut(Contract):
@@ -415,7 +450,9 @@ class GrowthRuleListOut(Contract):
 
 class SettingsIn(Input):
     capacity_interval_minutes: int = Field(ge=1, le=1440)
-    keep_scans: int = Field(ge=1, le=1000)
+    keep_scans: int = Field(ge=1, le=1000, strict=True)
+    keep_weeks: int = Field(default=0, ge=0, le=520, strict=True)
+    keep_months: int = Field(default=0, ge=0, le=120, strict=True)
     min_entry_mib: int = Field(ge=1, le=1024)
     warn_percent: int = Field(ge=1, le=99)
     critical_percent: int = Field(ge=2, le=100)
@@ -425,6 +462,8 @@ class SettingsIn(Input):
 class SettingsOut(Contract):
     capacity_interval_minutes: int
     keep_scans: int
+    keep_weeks: int
+    keep_months: int
     min_entry_mib: int
     warn_percent: int
     critical_percent: int
