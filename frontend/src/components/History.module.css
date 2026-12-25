@@ -107,6 +107,17 @@
   overflow: hidden;
 }
 
+.reading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 5px;
+  min-height: 44px;
+  font-variant-numeric: tabular-nums;
+}
+
 .scrubber {
   display: block;
   width: calc(100% - 62px);

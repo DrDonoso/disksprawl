@@ -176,7 +176,7 @@
   max-width: 100%;
 }
 
-.breadcrumbs > button { margin-left: auto; }
+.breadcrumbs > button:first-of-type { margin-left: auto; }
 .jump { margin-left: auto; font-size: 0.88rem; }
 .breadcrumbs li > svg { flex: none; }
 .breadcrumbs [aria-current='page'] {
@@ -217,6 +217,29 @@
 .tableWrap td:first-child { max-width: 40ch; }
 .tableWrap tr:focus { outline-offset: -3px; }
 .tableWrap tr[data-active='true'], .barRow[data-active='true'] { background: var(--selected); }
+
+.rowActions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.history {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-block: -4px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-small);
+  color: var(--primary);
+  cursor: pointer;
+}
+.history:hover { background: var(--surface); }
 
 .rowLink {
   display: inline-flex;
@@ -303,7 +326,8 @@
   .barRow { gap: 4px; padding-inline: 2px; font-size: 0.84rem; }
   .barHead span { font-size: 0.79rem; }
   .tableWrap :is(th,td) { padding: 6px 3px; font-size: 0.8rem; }
-  .tableWrap svg { display: none; }
+  .tableWrap :is(.rowLink, .rowName) svg { display: none; }
+  .history { height: 40px; }
   .biggest li strong { max-width: 12ch; }
   .rowLink, .crumb { min-height: 40px; }
 }

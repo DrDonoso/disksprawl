@@ -58,11 +58,13 @@ export function sizeBlocks(tree: TreeOut, theme: Theme, diff?: DiffOut): Block[]
 
 type ComparisonScan = Pick<ScanOut, 'options' | 'error_count'>
 
-export function comparable(before: ComparisonScan, after: ComparisonScan): boolean {
-  const a = before.options
-  const b = after.options
-  return !before.error_count && !after.error_count && a.measure === b.measure && a.one_filesystem === b.one_filesystem
+export function sameMeasurement(a: ScanOut['options'], b: ScanOut['options']): boolean {
+  return a.measure === b.measure && a.one_filesystem === b.one_filesystem
     && a.excludes.length === b.excludes.length && a.excludes.every(pattern => b.excludes.includes(pattern))
+}
+
+export function comparable(before: ComparisonScan, after: ComparisonScan): boolean {
+  return !before.error_count && !after.error_count && sameMeasurement(before.options, after.options)
 }
 
 /** Nearest scan within a day of the week mark. The list is newest first, including on ties. */

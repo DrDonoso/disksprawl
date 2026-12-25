@@ -156,8 +156,8 @@ class Scanner:
         # The scan the worker thread claimed: any other scan marked running was left so by a
         # failure.
         self._current: int | None = None
-        # Storing a scan, pruning old ones and deleting a directory never overlap: they share paths.
-        self._storage_lock = threading.Lock()
+        # Imports, pruning, directory removal and changes to favorites share the stored paths.
+        self.storage_lock = threading.Lock()
         self._thread: threading.Thread | None = None
         # The scan worker; tests replace it with a scripted one.
         self.worker_command = [sys.executable, "-m", "disksprawl.engines"]
@@ -252,7 +252,7 @@ class Scanner:
     def prune(self, directory_id: int, keep: int) -> int:
         """Keeps the folders of the latest `keep` completed scans of a directory (in batches);
         returns how many scans lost theirs."""
-        with self._storage_lock:
+        with self.storage_lock:
             return retention.prune(self.sessions, directory_id, keep)
 
     def sweep_logs(self, days: int) -> int:
@@ -303,7 +303,7 @@ class Scanner:
         if live is not None and live.directory_id == directory_id:
             live.cancel = True
             self._terminate(live)
-        with self._storage_lock:
+        with self.storage_lock:
             with self.sessions() as db:
                 logs = [
                     name
@@ -698,7 +698,7 @@ class Scanner:
     ) -> int | None:
         # Measured before the transaction: statvfs of a network share can be slow.
         volume = capacity.measure_folder(path, self.config.scan_root, directory_id)
-        with self._storage_lock, transaction(self.sessions) as db:
+        with self.storage_lock, transaction(self.sessions) as db:
             scan = db.get(Scan, scan_id)
             if scan is None or scan.status != "running":
                 return None
@@ -746,6 +746,24 @@ def import_entries(db: Session, scan_id: int, directory_id: int, result_path: Pa
     cursor.executemany(
         "INSERT INTO scan_entries (scan_id, path_id, size, files, dirs) VALUES (?, ?, ?, ?, ?)",
         rows,
+    )
+    # Resolve just the followed paths in the import's index. A known path may belong only to
+    # an older scan: select its size from this scan rather than assuming it was measured.
+    targets = []
+    for favorite, path in cursor.execute(
+        "SELECT id, path FROM favorites WHERE directory_id = ?", (directory_id,)
+    ):
+        node = known.get((None, ""))
+        for part in path.split("/"):
+            if node is None:
+                break
+            node = known.get((node, part))
+        if node is not None:
+            targets.append((favorite, scan_id, node))
+    cursor.executemany(
+        "INSERT INTO folder_measurements (favorite_id, scan_id, size) "
+        "SELECT ?, scan_id, size FROM scan_entries WHERE scan_id = ? AND path_id = ?",
+        targets,
     )
     return len(rows)
 

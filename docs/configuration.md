@@ -14,6 +14,7 @@ the web interface.
 - [Host names and reverse proxies](#host-names-and-reverse-proxies)
 - [Folders to analyze](#folders-to-analyze)
 - [Settings in the interface](#settings-in-the-interface)
+- [Folder history and favorites](#folder-history-and-favorites)
 - [Volume forecast](#volume-forecast)
 - [Scan logs](#scan-logs)
 - [Notifications](#notifications)
@@ -157,7 +158,7 @@ checks the expression as you type and shows its next three runs in server time, 
 | Setting | Default | Range | Notes |
 | --- | --- | --- | --- |
 | Capacity measurement | 15 minutes | 1–1440 | How often each volume's used and free space is measured (`statvfs`, without walking any folder). Scans measure it too. |
-| Detailed scans kept per directory | 30 | 1–1000 | Older scans keep only their totals, for the history. |
+| Detailed scans kept per directory | 30 | 1–1000 | Older scans keep their totals and the sizes of [followed folders](#folder-history-and-favorites). |
 | Smallest folder stored | 1 MiB | 1–1024 | Smaller folders count in the totals and appear as "loose files and small folders". |
 | Warning threshold | 80 % | 1–99 | From this use on, a volume's bar turns amber. |
 | Critical threshold | 90 % | 2–100 | From this use on, it turns red. Must be above the warning threshold. |
@@ -166,6 +167,33 @@ checks the expression as you type and shows its next three runs in server time, 
 **⚙ Settings → Notifications** (also the bell in the top bar) turns on the notifications of the
 browser or phone it is opened on, and chooses which ones it gets. Unlike General, changes here
 apply immediately to this device only: see below.
+
+## Folder history and favorites
+
+Choose **View folder history** (the clock icon) on a map tile, beside the open folder or in
+the folder list. The list includes folders with no subfolders and tiles too small for a button.
+**History** shows the directory, the full relative path and the sizes recorded for that folder
+over 30, 90 or 365 days. Select a point, or move the slider and press Enter, to open that exact
+folder and scan. If its map has expired, you can still inspect a saved size and date. Choose
+**Directory history** to return to the directory and volume charts.
+
+**Follow folder** saves the sizes still available in detailed scans and adds a measurement
+whenever another scan of the parent directory records the folder. It never starts a scan,
+changes the storage minimum or keeps a map longer. **History → Followed folders** lists favorites
+across all directories, shared by everyone on this installation. A favorite tracks a relative
+path, not a folder that moves or changes its name. The list shows the last recorded size and
+date even when the reading is older than the selected period.
+
+The change uses the first and last comparable readings in the period, with their actual dates.
+Gaps are not zeroes or evidence of deletion: a scan may have lost its map, missed the folder
+or left it out below the storage minimum. Incomplete scans and read errors do not contribute
+to the change. A directory edit or a change in measurement, filesystem boundary or exclusions
+starts a new comparison period. A change needs two comparable readings.
+
+All saved measurements survive restarts and map expiry while you follow the folder. Choose
+**Following → Unfollow** and confirm to stop recording and remove those extra sizes for everyone.
+Ordinary scans and their remaining maps are untouched. Following again cannot recover sizes
+from expired maps. Removing a directory also removes its favorites and their measurements.
 
 ## Volume forecast
 

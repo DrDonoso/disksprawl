@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { useLocation, useNavigationType, useParams, useSearchParams } from 'react-router'
+import { useEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from 'react-router'
 import { ApiError, errorMessage } from '../api/client'
 import { useDownloadLog, useOverview, useRefreshDirectory, useScanNow, useScans, useSettings } from '../api/hooks'
 import type { DirectorySummaryOut, ScanOut } from '../api/schema.gen'
@@ -91,22 +91,25 @@ function Directory({ id }: { id: number }) {
   const [search, setSearch] = useSearchParams()
   const contents = useRef<HTMLElement>(null)
   const title = useRef<HTMLHeadingElement>(null)
-  const entryHash = useRef(useLocation().hash)
+  const navigate = useNavigate()
+  const { hash, key } = useLocation()
   const focusOnEntry = useRef(useNavigationType() !== 'POP')
   const loaded = Boolean(overview.data)
 
   useEffect(() => {
     if (!loaded) return
     // The router can reach a fragment before the directory and its sections have loaded.
-    const section = entryHash.current === '#history' ? document.getElementById('history')
-      : entryHash.current === '#contents' ? contents.current : null
+    const section = hash === '#history' ? document.getElementById('history')
+      : hash === '#contents' ? contents.current : null
+    const initial = focusOnEntry.current
+    focusOnEntry.current = false
     if (!section) {
-      if (focusOnEntry.current) title.current?.focus({ preventScroll: true })
+      if (initial) title.current?.focus({ preventScroll: true })
       return
     }
     section.focus({ preventScroll: true })
     section.scrollIntoView?.({ block: 'start' })
-    if (entryHash.current !== '#history') return
+    if (hash !== '#history') return
     // The treemap above History and the charts themselves fill in independently.
     const observer = new ResizeObserver(() => {
       if (document.activeElement === section) section.scrollIntoView?.({ block: 'start' })
@@ -115,29 +118,43 @@ function Directory({ id }: { id: number }) {
     if (contents.current) observer.observe(contents.current)
     observer.observe(section)
     return () => observer.disconnect()
-  }, [loaded])
+  }, [loaded, hash, key])
+
+  // Viewing a folder's history does not move the map or replace its comparison.
+  function openHistory(directoryId: number, path: string) {
+    const next = new URLSearchParams(directoryId === id ? search : undefined)
+    const days = search.get('days')
+    if (days) next.set('days', days)
+    if (path) next.set('historyPath', path)
+    else next.delete('historyPath')
+    void navigate({ pathname: `/directories/${directoryId}`, search: next.toString(), hash: '#history' })
+  }
 
   // A scan chosen in the history (null: the latest) goes to the treemap, and so do the page and
   // the keyboard: the treemap is above the history.
-  const openScan = useCallback((scan: number | null, compare = false) => {
-    setSearch(previous => {
-      const next = new URLSearchParams(previous)
-      if (scan === null) next.delete('scan')
-      else next.set('scan', String(scan))
-      next.delete('from')
-      if (compare) {
-        next.set('view', 'changes')
-        next.delete('path')
-        next.delete('folder')
-      }
-      return next
-    }, { preventScrollReset: true })
+  function openScan(scan: number | null, target?: 'changes' | { path: string }) {
+    const next = new URLSearchParams(search)
+    if (scan === null) next.delete('scan')
+    else next.set('scan', String(scan))
+    next.delete('from')
+    if (target === 'changes') {
+      next.set('view', 'changes')
+      next.delete('path')
+      next.delete('folder')
+    } else if (target) {
+      next.delete('view')
+      next.delete('folder')
+      next.set('path', target.path)
+      void navigate({ search: next.toString(), hash: '#contents' })
+      return
+    }
+    setSearch(next, { preventScrollReset: true })
     const section = contents.current
     if (!section) return
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     section.scrollIntoView?.({ block: 'start', behavior: still ? 'auto' : 'smooth' })
     section.focus({ preventScroll: true })
-  }, [setSearch])
+  }
 
   // When a scan ends, everything on screen reloads with the new data.
   useEffect(() => {
@@ -209,16 +226,16 @@ function Directory({ id }: { id: number }) {
           && <> · {formatDelta(last.total_bytes - previous.total_bytes)}</>}
       </span>
       {previous?.has_detail && <button type="button" className="button secondary small"
-        onClick={() => openScan(null, true)}>{t('directory.viewChanges')}</button>}
+        onClick={() => openScan(null, 'changes')}>{t('directory.viewChanges')}</button>}
     </div>}
     {historical && <strong className="small">{t('cards.current')}</strong>}
     <Cards summary={summary} settings={settings.data} now={now} previous={previous} />
     {last
-      ? <Explorer summary={summary} scans={scans} ref={contents} />
+      ? <Explorer summary={summary} scans={scans} ref={contents} onHistory={path => openHistory(id, path)} />
       : !progress && <section className={`card ${styles.empty}`}>
         <h2>{t('directory.emptyTitle')}</h2>
         <p className="muted">{t('directory.emptyText')}</p>
       </section>}
-    <History directoryId={id} settings={settings.data} shown={chosen} onOpen={openScan} />
+    <History summary={summary} settings={settings.data} shown={chosen} onOpen={openScan} onHistory={openHistory} />
   </div>
 }

@@ -19,7 +19,7 @@ starts over on every reload.
 Choose **Explore** on the welcome dialog to open **Home**. Media and Photos share one volume and
 forecast. Backups is critical and has a partial scan. Documents shows a failed attempt separately
 from its last successful result. Open a change to compare the two scans, or go to **History**
-when only the totals remain. The **Home** link in the menu brings you back from any directory.
+when the maps have expired. The **Home** link in the menu brings you back from any directory.
 
 The welcome dialog also offers shortcuts to changes in Media and issues in Backups. Dismiss it
 once per tab, or reopen it from **Demo guide** in the bottom bar. The reminder that the data is
@@ -50,6 +50,12 @@ relative to the current date, so it always looks recent, whatever the day and th
 A year of scans, capacity measurements every 15 minutes and the usual retention (the last 30 scans
 of each directory keep their folders) make the history and the comparisons realistic. Every name
 is invented.
+
+In **Media**, choose **View folder history** for **Movies**. Over 90 days it grows from 860 to
+976 GiB (**+116 GiB**) while Media shrinks. Movies is already followed: move the slider to the
+first reading to see a size without a map, then open a recent point. Try following another
+folder, or unfollow Movies to see only the sizes its remaining maps provide. Reloading resets
+the demo's [favorites](configuration.md#folder-history-and-favorites) too.
 
 Open **History** in **Media** or **Photos** for the same [volume forecast](configuration.md#volume-forecast).
 Their synthetic 9 TiB volume is 84% used and grows by 8.4 GiB per day. Change the thresholds under

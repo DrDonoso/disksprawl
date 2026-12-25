@@ -243,8 +243,10 @@ folders and the files directly inside a folder appear together as "Loose files a
 The totals always include them.
 
 The last **30** completed scans of each directory keep their folders (also adjustable), for the
-treemap, where any of them opens from the history, and the comparisons; older scans keep only
-their totals, for the history. Deleting a directory deletes its history, never your files.
+treemap and comparisons. Older scans keep their totals and the recorded sizes of
+[followed folders](configuration.md#folder-history-and-favorites), not the maps. Following a
+folder uses the same scan results and storage minimum. Deleting a directory deletes its history,
+never your files.
 
 Each scan that starts also writes a [log file](configuration.md#scan-logs) with its progress every
 10 seconds, every path the engine could not read, as it reports them, and where its time went: kept

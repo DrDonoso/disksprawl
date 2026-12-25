@@ -1,0 +1,11 @@
+{
+  "kind": "new",
+  "en": {
+    "title": "See how a subfolder grows and follow your favorites",
+    "body": "Open folder history from the map or list. Follow a folder to keep its sizes after older maps expire, without an extra scan. Revisit followed folders from History in any directory."
+  },
+  "es": {
+    "title": "Consulta cómo crece una subcarpeta y sigue tus favoritas",
+    "body": "Abre el historial de una carpeta desde el mapa o la lista. Síguela para conservar sus tamaños cuando caduquen los mapas, sin otro escaneo. Consulta las carpetas seguidas desde el historial de cualquier directorio."
+  }
+}

@@ -1,16 +1,18 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { ToggleButton, ToggleButtonGroup } from 'react-aria-components'
 import { errorMessage } from '../api/client'
 import { useCapacityHistory, useDownloadLog, useScans } from '../api/hooks'
-import type { CapacityForecastOut, ForecastTargetOut, ScanOut, SettingsOut } from '../api/schema.gen'
+import type { CapacityForecastOut, DirectorySummaryOut, ForecastTargetOut, ScanOut, SettingsOut } from '../api/schema.gen'
 import { useI18n } from '../i18n'
 import { formatBytes, formatDateTime, formatDelta, formatDuration, formatPercent } from '../lib/format'
 import { comparable } from '../lib/blocks'
 import { useNow } from '../lib/hooks'
 import { failureReason } from '../lib/messages'
+import { Favorites, FolderHistory } from './FolderHistory'
 import { Icon } from './Icon'
 import { InfoTip } from './InfoTip'
-import { LineChart, type Point } from './LineChart'
+import { ChartState, LineChart, type Point } from './LineChart'
 import { Notice } from './ui'
 import styles from './History.module.css'
 
@@ -37,20 +39,25 @@ function StatusCell({ scan }: { scan: ScanOut }) {
   return <span className={scan.status === 'completed' ? '' : 'muted'}>{label}</span>
 }
 
-function ChartState({ query, empty, children }: {
-  query: { isPending: boolean; error: Error | null; refetch: () => Promise<unknown> }
-  empty: string | null
-  children: ReactNode
-}) {
+function RangePicker({ days, onChange }: { days: Range; onChange?: () => void }) {
   const { t } = useI18n()
-  if (query.error) return <Notice error>
-    {errorMessage(query.error)} <button type="button" className="button secondary small"
-      onClick={() => void query.refetch()}>{t('common.retry')}</button>
-  </Notice>
-  if (query.isPending || empty) return <p className={`muted ${styles.placeholder}`} role="status">
-    {query.isPending ? t('shell.loading') : empty}
-  </p>
-  return children
+  const [, setSearch] = useSearchParams()
+  return <ToggleButtonGroup aria-label={t('history.range')} selectionMode="single" disallowEmptySelection
+    selectedKeys={[String(days)]} className="segmented"
+    onSelectionChange={keys => {
+      const value = String([...keys][0])
+      setSearch(previous => {
+        const next = new URLSearchParams(previous)
+        if (value === '90') next.delete('days')
+        else next.set('days', value)
+        return next
+      }, { replace: true, preventScrollReset: true })
+      onChange?.()
+    }}>
+    {RANGES.map(range => <ToggleButton key={range} id={String(range)}>
+      {t('history.days', { count: range })}
+    </ToggleButton>)}
+  </ToggleButtonGroup>
 }
 
 function VolumeForecast({ forecast }: { forecast: CapacityForecastOut }) {
@@ -95,21 +102,29 @@ function VolumeForecast({ forecast }: { forecast: CapacityForecastOut }) {
   </section>
 }
 
-/**
- * Size of the directory per scan, use of its volume, and the latest scans. A scan that keeps its
- * folders opens in the treemap from its point in the size chart or from its date; each scan that
- * started downloads its log.
- */
-export function History({ directoryId, settings, shown, onOpen }: {
-  directoryId: number
+interface HistoryProps {
+  summary: DirectorySummaryOut
   settings?: SettingsOut
   /** The scan chosen for the treemap; null when it shows the latest one. */
   shown: number | null
-  /** Shows a scan in the treemap; null, the latest one. */
-  onOpen: (scan: number | null) => void
-}) {
+  onOpen: (scan: number | null, target?: { path: string }) => void
+  onHistory: (directoryId: number, path: string) => void
+}
+
+export function History(props: HistoryProps) {
+  const [search] = useSearchParams()
+  const days = RANGES.find(range => String(range) === search.get('days')) ?? 90
+  const path = search.get('historyPath')
+  if (path) return <FolderHistory key={path} summary={props.summary} path={path} days={days}
+    range={<RangePicker days={days} />} shown={props.shown} onHistory={props.onHistory}
+    onOpen={scan => props.onOpen(scan, { path })} />
+  return <DirectoryHistory {...props} days={days} />
+}
+
+function DirectoryHistory({ summary, settings, shown, onOpen, onHistory, days }: HistoryProps & { days: Range }) {
   const { t, locale } = useI18n()
-  const [days, setDays] = useState<Range>(90)
+  const directoryId = summary.directory.id
+  const [showFavorites, setShowFavorites] = useState(false)
   const [limit, setLimit] = useState(PAGE_SIZE)
   const [issuesOnly, setIssuesOnly] = useState(false)
   const [expanded, setExpanded] = useState<number | null>(null)
@@ -143,15 +158,17 @@ export function History({ directoryId, settings, shown, onOpen }: {
     : null
   return <section className={`card ${styles.history}`} id="history" tabIndex={-1} aria-labelledby="history-title">
     <div className={styles.head}>
-      <h2 id="history-title">{t('history.title')}</h2>
-      <ToggleButtonGroup aria-label={t('history.range')} selectionMode="single" disallowEmptySelection
-        selectedKeys={[String(days)]} className="segmented"
-        onSelectionChange={keys => { setDays(Number([...keys][0]) as Range); setLimit(PAGE_SIZE); setExpanded(null) }}>
-        {RANGES.map(range => <ToggleButton key={range} id={String(range)}>
-          {t('history.days', { count: range })}
-        </ToggleButton>)}
-      </ToggleButtonGroup>
+      <div className={styles.head}>
+        <h2 id="history-title">{t('history.title')}</h2>
+        <button type="button" className="button quiet small" aria-expanded={showFavorites}
+          onClick={() => setShowFavorites(!showFavorites)}>
+          <Icon name="star" size={16} />{t('folderHistory.favorites')}
+          <Icon name={showFavorites ? 'up' : 'down'} size={14} />
+        </button>
+      </div>
+      <RangePicker days={days} onChange={() => { setLimit(PAGE_SIZE); setExpanded(null) }} />
     </div>
+    {showFavorites && <Favorites days={days} onHistory={onHistory} />}
     <div className={`${styles.body} ${items.length > 0 ? styles.split : ''}`}>
       <div className={styles.charts}>
         <figure>

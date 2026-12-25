@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { useSearchParams } from 'react-router'
+import { useLocation, useSearchParams } from 'react-router'
 import { ToggleButton, ToggleButtonGroup } from 'react-aria-components'
 import { ApiError, errorMessage } from '../api/client'
 import { useDiff, type useScans, useTree } from '../api/hooks'
@@ -40,8 +40,9 @@ function LatestNotice({ children, onLatest }: { children: ReactNode; onLatest: (
  * The folders of a directory in one of its scans (the latest, or the one in the address's `scan`):
  * treemap, breadcrumbs, the table of the level and the biggest changes since an earlier scan.
  */
-export function Explorer({ summary, scans, ref }: {
+export function Explorer({ summary, scans, ref, onHistory }: {
   summary: DirectorySummaryOut; scans: ReturnType<typeof useScans>; ref: RefObject<HTMLElement | null>
+  onHistory: (path: string) => void
 }) {
   const { t, language, locale } = useI18n()
   const compact = useMediaQuery('(max-width: 760px)')
@@ -55,6 +56,7 @@ export function Explorer({ summary, scans, ref }: {
   const targetRef = useRef<HTMLTableRowElement>(null)
   const id = summary.directory.id
   const [params, setParams] = useSearchParams()
+  const { hash, key: locationKey } = useLocation()
   const requestedPath = params.get('path') ?? ''
   const folderId = scanParam(params, 'folder')
   const chosen = scanParam(params, 'scan')
@@ -124,11 +126,23 @@ export function Explorer({ summary, scans, ref }: {
   const folder = path || summary.directory.name
   const showBars = changes && !compareMap
 
-  function visit(next: string) {
+  function clearLevel() {
     setFilter('')
     setExpanded(false)
     setTarget(null)
     highlight(null)
+  }
+
+  // A history point opens the map even when the user chose the folder from a filtered phone list.
+  useEffect(() => {
+    if (hash === '#contents' && requestedPath === params.get('historyPath')) {
+      clearLevel()
+      setList(false)
+    }
+  }, [hash, locationKey, params, requestedPath])
+
+  function visit(next: string) {
+    clearLevel()
     go({ path: next })
     ref.current?.focus({ preventScroll: true })
     ref.current?.scrollIntoView?.({ block: 'start' })
@@ -153,6 +167,7 @@ export function Explorer({ summary, scans, ref }: {
   const actions = {
     items, active, highlight,
     open: (block: Block) => block.navigable && block.path !== null ? visit(block.path) : locate(block.key),
+    history: (block: Block) => { if (block.path !== null) onHistory(block.path) },
   }
 
   return <section id="contents" ref={ref} tabIndex={-1} className={`card ${styles.explorer}`} aria-labelledby="explorer-title">
@@ -232,6 +247,10 @@ export function Explorer({ summary, scans, ref }: {
           share: formatPercent(total / onScreen.total_bytes, undefined, 1), name: summary.directory.name,
         }) : null}
       </span>}
+      {path && (level || comparison) && !current.error && <button type="button" className="button secondary small"
+        onClick={() => onHistory(path)}>
+        <Icon name="history" size={16} />{t('folderHistory.view')}
+      </button>}
       {path && <button type="button" className="button quiet small" onClick={() => visit(parentPath(path))}>
         <Icon name="up" size={16} />{t('treemap.up')}
       </button>}

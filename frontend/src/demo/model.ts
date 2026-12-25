@@ -131,13 +131,28 @@ export function mediaModel(now: number): Model {
   const r = random(7001)
   const leaves: Leaf[] = []
   for (const title of MOVIES) {
-    const born = day(now, r.chance(0.3) ? r.between(5, 360) : r.between(370, 1500))
+    const born = day(now, r.chance(0.3) ? r.between(100, 360) : r.between(370, 1500))
     leaves.push({ path: `Movies/${title}`, born, size: Math.round(r.between(3, 58) * GiB), files: r.int(1, 4) })
   }
   // A cleanup about four months ago: some old films went away.
   for (const leaf of leaves.slice(0, 6)) {
     if (leaf.born < day(now, 400)) leaf.died = day(now, 118)
   }
+  // Over 90 days Movies grows from 860 GiB by 85 GiB, then by 31 GiB in the last scan
+  // (store.ts), while emptying the recycle bin makes Media smaller.
+  const catalog = leaves.filter(leaf => !leaf.died)
+  const additions = [12, 8, 17, 9, 14, 10, 15]
+  const recent = catalog.splice(-additions.length)
+  let remaining = 860 * GiB
+  const scale = remaining / catalog.reduce((sum, movie) => sum + movie.size, 0)
+  for (const movie of catalog) {
+    movie.size = movie === catalog.at(-1) ? remaining : Math.round(movie.size * scale)
+    remaining -= movie.size
+  }
+  recent.forEach((movie, index) => {
+    movie.born = day(now, 85 - index * 13)
+    movie.size = additions[index] * GiB
+  })
   for (const show of SHOWS) {
     const start = day(now, r.between(200, 1600))
     const seasons = r.int(2, 6)

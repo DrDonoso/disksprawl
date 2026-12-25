@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react'
+import { Fragment, useMemo, type ReactNode } from 'react'
 import { useI18n } from '../i18n'
 import type { Block } from '../lib/blocks'
 import { useElementSize } from '../lib/hooks'
@@ -12,7 +12,7 @@ import styles from './Treemap.module.css'
 const MIN_INTERACTIVE = 40
 
 /** A squarified treemap of `items` (largest first), filling its container. */
-export function Treemap({ items, label, empty, changes, active, highlight, open }: {
+export function Treemap({ items, label, empty, changes, active, highlight, open, history }: {
   items: Block[]
   label: string
   empty: ReactNode
@@ -20,6 +20,7 @@ export function Treemap({ items, label, empty, changes, active, highlight, open 
   active: string | null
   highlight: (key: string | null) => void
   open: (item: Block) => void
+  history: (item: Block) => void
 }) {
   const [ref, size] = useElementSize<HTMLDivElement>()
   const theme = useTheme()
@@ -34,8 +35,9 @@ export function Treemap({ items, label, empty, changes, active, highlight, open 
       const { item } = tile
       const style = { left: tile.x, top: tile.y, width: tile.w, height: tile.h, background: item.color, color }
       const roomy = tile.w >= 138 && tile.h >= 110
+      const showHistory = item.path !== null && tile.w >= 96 && tile.h >= 72
       const content = tile.w > 48 && tile.h > 30 ? <>
-        <span className={styles.title}>
+        <span className={styles.title} data-action={showHistory}>
           <span className={styles.name}>{item.name}</span>
           {item.navigable && tile.w > 78 && <Icon name="chevron" size={15} />}
         </span>
@@ -47,14 +49,23 @@ export function Treemap({ items, label, empty, changes, active, highlight, open 
       </> : null
       const className = `${styles.tile} ${roomy ? styles.roomy : ''} ${active === item.key ? styles.highlight : ''}`
       const title = item.navigable ? t('treemap.openTitle', { title: item.title }) : item.title
-      return tile.w >= MIN_INTERACTIVE && tile.h >= MIN_INTERACTIVE
-        ? <button key={item.key} type="button" className={className} style={style} title={title}
+      if (tile.w < MIN_INTERACTIVE || tile.h < MIN_INTERACTIVE) {
+        return <div key={item.key} className={className} style={style} title={title} aria-hidden="true">{content}</div>
+      }
+      return <Fragment key={item.key}>
+        <button type="button" className={className} style={style} title={title}
           aria-label={content ? undefined : title}
           onMouseEnter={() => highlight(item.key)} onMouseLeave={() => highlight(null)}
           onFocus={() => highlight(item.key)} onBlur={() => highlight(null)} onClick={() => open(item)}>
           {content}{content && <span className="visually-hidden"> ({t(item.navigable ? 'treemap.openHint' : 'treemap.locate')})</span>}
         </button>
-        : <div key={item.key} className={className} style={style} title={title} aria-hidden="true">{content}</div>
+        {showHistory && item.path !== null && <button type="button" className={styles.history}
+          style={{ left: tile.x + tile.w - 37, top: tile.y + 5 }}
+          aria-label={t('folderHistory.viewPath', { path: item.path })} title={t('folderHistory.view')}
+          onFocus={() => highlight(item.key)} onBlur={() => highlight(null)} onClick={() => history(item)}>
+          <Icon name="history" size={18} />
+        </button>}
+      </Fragment>
     })}
     {tiles.length === 0 && size.width > 0 && <div className={styles.empty}>{empty}</div>}
   </div>

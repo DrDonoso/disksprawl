@@ -61,6 +61,24 @@ button.tile {
 }
 
 .title svg { flex: none; }
+.title[data-action='true'] { max-width: calc(100% - 32px); }
+
+.history {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-small);
+  background: var(--surface);
+  color: var(--primary);
+  cursor: pointer;
+}
+
+.history:hover { background: var(--selected); }
+.history:focus-visible { outline-offset: -3px; }
 
 .name {
   max-width: 100%;
