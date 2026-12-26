@@ -57,12 +57,13 @@ the latest scan. It is older than the most recent 500 attempts. **Show more scan
 shows both retained and summary-only scans. Try pinning another date or shortening a window in
 **⚙ Settings → General** to see the number of maps that would be lost before confirming.
 
-In **Media**, open **Music** and select the empty star next to its name to follow it without
-leaving the map. Go up and open **Movies**: its star is already filled. Choose **History**
-beside the star. Over 90 days Movies grows from 860 to 976 GiB (**+116 GiB**) while Media
-shrinks. Move the slider to an older summary-only reading to see a size without a map, then
-open a recent point. Unfollow Movies to see only the sizes its remaining maps provide. Reloading resets
-the demo's [favorites](configuration.md#folder-history-and-favorites) too.
+In **Media**, open **Music** and select the empty star next to its name. Return to
+**Home → Favorites** and select **Music** to go straight back to the folder. On **Home**,
+**Movies** already has a card: over 90 days it grows from 860 to 976 GiB (**+116 GiB**)
+while Media shrinks. Select the clock on that card to open its history. Move the slider to an
+older summary-only reading to see a size without a map, then open a recent point. Remove Movies
+from favorites to see only the sizes its remaining maps provide. Reloading resets the demo's
+[favorites](configuration.md#folder-history-and-favorites) too.
 
 Try **[Inspect files](configuration.md#inspect-files)** in the folder list for **Media → Downloads**,
 then **Photos → Inbox** for all three limits. **Media → Movies** has subfolders but no direct
@@ -122,7 +123,7 @@ npm run screenshots
 [`scripts/capture-screenshots.mjs`](../frontend/scripts/capture-screenshots.mjs) serves
 `dist-demo/` on port 4183, unless something already answers on `SCREENSHOT_BASE_URL`, and writes
 `docs/screenshots/*.png` with Playwright's Chromium: in English, with the light theme, at 1440×900
-(1040 high for Home, 1200 for history) and on a 390×844 phone, without the demo banner. The clock is fixed at 17:30 UTC of the day of
+(1240 high for Home, 1200 for history) and on a 390×844 phone, without the demo banner. The clock is fixed at 17:30 UTC of the day of
 the capture. The script fails if a page logs an error; `SCREENSHOT_ONLY=overview,mobile` captures
 only some images. Optimize them losslessly before committing them, for example with
 `docker run --rm -v "$PWD/../docs/screenshots:/work" ghcr.io/shssoichiro/oxipng -o 4 --strip safe --recursive /work`.

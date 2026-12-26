@@ -245,8 +245,8 @@ The totals always include them.
 The last **30** completed scans of each directory keep their folders by default, for the
 treemap and comparisons. [Scan retention](configuration.md#scan-retention) can also keep
 weekly, monthly and pinned maps. Expired scans keep their totals and the recorded sizes of
-[followed folders](configuration.md#folder-history-and-favorites). Following a
-folder uses the same scan results and storage minimum. Deleting a directory deletes its history,
+[favorite folders](configuration.md#folder-history-and-favorites). Adding a folder to
+favorites uses the same scan results and storage minimum. Deleting a directory deletes its history,
 never your files.
 
 Each scan that starts also writes a [log file](configuration.md#scan-logs) with its progress every

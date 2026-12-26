@@ -56,6 +56,36 @@
 .reason { color: var(--warn); }
 .issue[data-level='critical'] .reason { color: var(--danger); }
 
+.favoriteHeading, .favoriteHeading h2 { display: flex; align-items: center; gap: 7px; }
+.favoriteHeading { flex-wrap: wrap; gap: 4px 12px; margin-bottom: 10px; }
+.favoriteHeading svg { color: var(--warn); fill: #f4b04f; }
+
+.favorites {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.favorite { position: relative; }
+.shortcut {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 6px;
+  height: 100%;
+  padding: 12px 14px;
+  border-radius: inherit;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.shortcut:hover { color: var(--text); background: var(--surface-2); }
+.historyLink { position: absolute; top: 6px; right: 6px; color: var(--primary); }
+.historyLink:hover { color: var(--primary-hover); }
+
 .volumes {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));

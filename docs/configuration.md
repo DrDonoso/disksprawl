@@ -199,7 +199,7 @@ stored only once, and an older pin never replaces one of the latest 30.
 
 Before saving a policy or unpinning, DiskSprawl asks for confirmation if any maps would be
 lost. **Summary only** means the map cannot be restored, even by increasing a window. Historical
-totals and recorded sizes of [followed folders](#folder-history-and-favorites) remain.
+totals and recorded sizes of [favorite folders](#folder-history-and-favorites) remain.
 DiskSprawl also checks for expiry after a scan completes, at startup and at midnight server
 time, even for idle directories. Pins do not extend [scan log](#scan-logs) expiry. Removing a
 directory removes its history, including its pins, never the source files.
@@ -239,24 +239,31 @@ exactly as text. DiskSprawl never reads file contents or saves the list.
 
 ## Folder history and favorites
 
-Open a subfolder in **Contents** and select the empty star beside its name to follow it
-without leaving the map. The star fills in and a brief message confirms the change.
+Open a subfolder in **Contents** and select the star beside its name to add it to
+**Home → Favorites** without leaving the map. The star fills in and a brief message confirms the change.
 Choose **History** next to the star to see that folder's measurements in the panel below.
 You can also open a folder's history with the clock on a map tile or in the folder list,
-then choose **Follow folder** there. The list includes folders with no subfolders and tiles
+then choose **Add to favorites** there. The list includes folders with no subfolders and tiles
 too small for a button.
+
+**Home** shows **Favorites** below **Needs attention** when at least one folder is starred.
+Each card shows the folder and its parent directory, the last recorded size and date, and the
+change and trend over 90 days when comparable readings exist. Select the card to open the folder
+in **Contents** or the clock to open its **History**. If the last reading is from an earlier map,
+the card says so and opens that dated scan. If that map has expired, the card opens only the
+history. **History → Favorites** still lists the same folders across all directories.
 
 **History** shows the directory, the full relative path and the sizes recorded for that folder
 over 30, 90 or 365 days. Select a point, or move the slider and press Enter, to open that exact
 folder and scan. If its map has expired, you can still inspect a saved size and date. Choose
 **Directory history** to return to the directory and volume charts.
 
-**Follow folder** saves the sizes still available in detailed scans and adds a measurement
+**Add to favorites** saves the sizes still available in detailed scans and adds a measurement
 whenever another scan of the parent directory records the folder. It never starts a scan,
-changes the storage minimum or keeps a map longer. **History → Followed folders** lists favorites
-across all directories, shared by everyone on this installation. A favorite tracks a relative
-path, not a folder that moves or changes its name. The list shows the last recorded size and
-date even when the reading is older than the selected period.
+changes the storage minimum or keeps a map longer. Everyone on this installation shares the
+same favorites. A favorite tracks a relative path, not a folder that moves or changes its name.
+The list shows the last recorded size and date even when the reading is older than the selected
+period.
 
 The change uses the first and last comparable readings in the period, with their actual dates.
 Gaps are not zeroes or evidence of deletion: a scan may have lost its map, missed the folder
@@ -264,10 +271,10 @@ or left it out below the storage minimum. Incomplete scans and read errors do no
 to the change. A directory edit or a change in measurement, filesystem boundary or exclusions
 starts a new comparison period. A change needs two comparable readings.
 
-All saved measurements survive restarts and map expiry while you follow the folder. Select
-the filled star or **Following** in the folder's history, then confirm **Unfollow** to stop
-recording and remove those extra sizes for everyone.
-Ordinary scans and their remaining maps are untouched. Following again cannot recover sizes
+All saved measurements survive restarts and map expiry while the folder is a favorite. Select
+the filled star or **In favorites** in the folder's history, then confirm **Remove from favorites**
+to remove the shortcut and its extra sizes for everyone.
+Ordinary scans and their remaining maps are untouched. Adding the folder again cannot recover sizes
 from expired maps. Removing a directory also removes its favorites and their measurements.
 
 ## Volume forecast

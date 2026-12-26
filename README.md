@@ -109,9 +109,9 @@ and exactly which folders grew or shrank between two scans. It only ever reads y
 - **[Scan retention](docs/configuration.md#scan-retention)** keeps the latest 30 maps per
   directory by default. Keep one map per week or month as well, or name and pin a scan in
   History to compare it with a later scan, even after it leaves the chart.
-- **[Folder history and favorites](docs/configuration.md#folder-history-and-favorites)**: see
-  how a subfolder grew even when its directory shrank. Follow it to keep its recorded sizes
-  after old maps expire, without scanning it twice.
+- **[Folder history and favorites](docs/configuration.md#folder-history-and-favorites)**: star a
+  subfolder to see its size and 90-day trend on **Home**. Open the folder directly or choose the
+  clock for its history. Its recorded sizes survive map expiry without an extra scan.
 - **[Volume forecast](docs/configuration.md#volume-forecast)** below the charts: how fast the
   volume is filling up and when it could reach warning, critical and full. If recent readings
   don't support an estimate, History explains why. No scan or external service is needed.
@@ -144,7 +144,7 @@ and exactly which folders grew or shrank between two scans. It only ever reads y
 ## Screenshots
 
 <p align="center">
-  <img src="docs/screenshots/dashboard.png" alt="Home: three volumes for four directories, a critical volume, scan issues, directory changes and next scans" width="900">
+  <img src="docs/screenshots/dashboard.png" alt="Home: scan issues, favorite folders with size trends, three volumes, directory changes and next scans" width="900">
 </p>
 
 | Changes between scans | History |

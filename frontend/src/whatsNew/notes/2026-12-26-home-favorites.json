@@ -1,0 +1,11 @@
+{
+  "kind": "improved",
+  "en": {
+    "title": "Open favorite folders from Home",
+    "body": "Folders you’ve starred now appear on Home with their size and 90-day trend. Select a card to open the folder or the clock to view its history. If the map has expired, the card takes you to the saved measurements."
+  },
+  "es": {
+    "title": "Abre tus carpetas favoritas desde Inicio",
+    "body": "Las carpetas que marcas con la estrella aparecen en Inicio con su tamaño y su evolución en 90 días. Pulsa la tarjeta para abrir la carpeta o el reloj para ver su historial. Si el mapa ha caducado, la tarjeta te lleva a las mediciones guardadas."
+  }
+}
