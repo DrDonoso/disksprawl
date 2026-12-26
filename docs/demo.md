@@ -57,10 +57,11 @@ the latest scan. It is older than the most recent 500 attempts. **Show more scan
 shows both retained and summary-only scans. Try pinning another date or shortening a window in
 **⚙ Settings → General** to see the number of maps that would be lost before confirming.
 
-In **Media**, choose **View folder history** for **Movies**. Over 90 days it grows from 860 to
-976 GiB (**+116 GiB**) while Media shrinks. Movies is already followed: move the slider to the
-an older summary-only reading to see a size without a map, then open a recent point. Try following another
-folder, or unfollow Movies to see only the sizes its remaining maps provide. Reloading resets
+In **Media**, open **Music** and select the empty star next to its name to follow it without
+leaving the map. Go up and open **Movies**: its star is already filled. Choose **History**
+beside the star. Over 90 days Movies grows from 860 to 976 GiB (**+116 GiB**) while Media
+shrinks. Move the slider to an older summary-only reading to see a size without a map, then
+open a recent point. Unfollow Movies to see only the sizes its remaining maps provide. Reloading resets
 the demo's [favorites](configuration.md#folder-history-and-favorites) too.
 
 Open **History** in **Media** or **Photos** for the same [volume forecast](configuration.md#volume-forecast).

@@ -21,6 +21,10 @@ const RANGES = [30, 90, 365] as const
 const PAGE_SIZE = 10
 type Range = (typeof RANGES)[number]
 
+export function historyDays(search: URLSearchParams): Range {
+  return RANGES.find(range => String(range) === search.get('days')) ?? 90
+}
+
 function StatusCell({ scan }: { scan: ScanOut }) {
   const { t } = useI18n()
   const label = t(`history.statuses.${scan.status}`)
@@ -115,7 +119,7 @@ interface HistoryProps {
 
 export function History(props: HistoryProps) {
   const [search] = useSearchParams()
-  const days = RANGES.find(range => String(range) === search.get('days')) ?? 90
+  const days = historyDays(search)
   const path = search.get('historyPath')
   if (path) return <FolderHistory key={path} summary={props.summary} path={path} days={days}
     range={<RangePicker days={days} />} shown={props.shown} onHistory={props.onHistory}

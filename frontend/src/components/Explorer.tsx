@@ -2,13 +2,15 @@ import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } 
 import { useLocation, useSearchParams } from 'react-router'
 import { ToggleButton, ToggleButtonGroup } from 'react-aria-components'
 import { ApiError, errorMessage } from '../api/client'
-import { useDiff, type useRetainedScans, useTree } from '../api/hooks'
+import { useDiff, useFavorites, type useRetainedScans, useTree } from '../api/hooks'
 import type { DirectorySummaryOut, ScanOut } from '../api/schema.gen'
 import { useI18n } from '../i18n'
 import { changeBlocks, comparable, OTHER, parentPath, sizeBlocks, weekEarlier, type Block } from '../lib/blocks'
 import { formatBytes, formatDateTime, formatPercent } from '../lib/format'
 import { useMediaQuery } from '../lib/hooks'
 import { useTheme } from '../lib/theme'
+import { FollowFolder } from './FolderHistory'
+import { historyDays } from './History'
 import { Icon } from './Icon'
 import { BiggestChanges, ChangeBars, Delta, FolderList } from './FolderList'
 import { Treemap } from './Treemap'
@@ -98,13 +100,17 @@ export function Explorer({ summary, scans, ref, onHistory }: {
   const level = tree.isPlaceholderData || changes ? undefined : tree.data
   const comparison = canCompare && !diff.isPlaceholderData && (changes || diff.data?.to_scan.id === level?.scan.id)
     ? diff.data : undefined
-  const path = (changes ? comparison : level)?.path ?? requestedPath
+  const resolved = changes ? comparison : level
+  const path = resolved?.path ?? requestedPath
+  const current = changes ? diff : tree
+  const canFollow = Boolean(resolved?.path && !current.error)
+  const favorites = useFavorites(historyDays(params), Boolean(requestedPath || folderId) && !current.error)
+  const favorite = favorites.data?.items.find(item => item.directory_id === id && item.path === path)
   const items = useMemo(() => {
     if (changes) return comparison ? changeBlocks(comparison, theme) : []
     return level ? sizeBlocks(level, theme, comparison) : []
   }, [changes, level, comparison, theme, language])
   const segments = path ? path.split('/') : []
-  const current = changes ? diff : tree
   const code = current.error instanceof ApiError ? current.error.code : null
   // The chosen scan no longer exists or no longer keeps its folders (an old link, or pruned since):
   // whatever data is left on screen is the last it had.
@@ -168,7 +174,47 @@ export function Explorer({ summary, scans, ref, onHistory }: {
     history: (block: Block) => { if (block.path !== null) onHistory(block.path) },
   }
 
+  const folderActions = canFollow && <>
+    <FollowFolder directoryId={id} path={path} favorite={favorite?.id ?? null} iconOnly
+      disabled={!favorites.data || Boolean(favorites.error)} />
+    <button type="button" className={styles.historyLink} onClick={() => onHistory(path)}
+      aria-label={t('folderHistory.viewPath', { path })} title={t('folderHistory.view')}>
+      <Icon name="history" size={20} />{t('history.title')}
+    </button>
+  </>
+  const breadcrumbs = <nav aria-label={t('treemap.breadcrumbs')} className={styles.breadcrumbs} data-folder={Boolean(path)}>
+    <ol>
+      <li>{segments.length
+        ? <button type="button" className={styles.crumb} onClick={() => visit('')}>{summary.directory.name}</button>
+        : <span aria-current="page">{summary.directory.name}</span>}</li>
+      {segments.length > 3 && !expanded && <li><button type="button" className={styles.crumb}
+        aria-label={t('treemap.fullPath')} onClick={() => setExpanded(true)}>…</button></li>}
+      {segments.map((segment, index) => {
+        if (!expanded && segments.length > 3 && index < segments.length - 2) return null
+        const target = segments.slice(0, index + 1).join('/')
+        return <li key={target}>
+          <Icon name="chevron" size={14} />
+          {index === segments.length - 1
+            ? <><span aria-current="page">{segment}</span>{folderActions}</>
+            : <button type="button" className={styles.crumb} onClick={() => visit(target)}>{segment}</button>}
+        </li>
+      })}
+    </ol>
+    {path && total !== null && <span className={`muted small ${styles.share}`}>
+      {formatBytes(total)} {onScreen?.total_bytes ? t('treemap.ofRoot', {
+        share: formatPercent(total / onScreen.total_bytes, undefined, 1), name: summary.directory.name,
+      }) : null}
+    </span>}
+    {path && <button type="button" className={`button quiet small ${styles.up}`} onClick={() => visit(parentPath(path))}>
+      <Icon name="up" size={16} />{t('treemap.up')}
+    </button>}
+    {comparison && side && <a className={styles.jump} href="#biggest-changes">{t('treemap.biggest')}</a>}
+  </nav>
+
   return <section id="contents" ref={ref} tabIndex={-1} className={`card ${styles.explorer}`} aria-labelledby="explorer-title">
+    {path && breadcrumbs}
+    {canFollow && favorites.error && <Notice error>{errorMessage(favorites.error)} <button type="button"
+      className="button secondary small" onClick={() => void favorites.refetch()}>{t('common.retry')}</button></Notice>}
     <div className={styles.controls}>
       <div className={styles.toolbar}>
         <h2 id="explorer-title">{t('treemap.title')}</h2>
@@ -222,38 +268,7 @@ export function Explorer({ summary, scans, ref, onHistory }: {
       <Icon name="history" size={18} />
       <span>{t('treemap.pastScan', { date: formatDateTime(pastScan.finished_at) })}</span>
     </LatestNotice>}
-    <nav aria-label={t('treemap.breadcrumbs')} className={styles.breadcrumbs}>
-      <ol>
-        <li>{segments.length
-          ? <button type="button" className={styles.crumb} onClick={() => visit('')}>{summary.directory.name}</button>
-          : <span aria-current="page">{summary.directory.name}</span>}</li>
-        {segments.length > 3 && !expanded && <li><button type="button" className={styles.crumb}
-          aria-label={t('treemap.fullPath')} onClick={() => setExpanded(true)}>…</button></li>}
-        {segments.map((segment, index) => {
-          if (!expanded && segments.length > 3 && index < segments.length - 2) return null
-          const target = segments.slice(0, index + 1).join('/')
-          return <li key={target}>
-            <Icon name="chevron" size={14} />
-            {index === segments.length - 1
-              ? <span aria-current="page">{segment}</span>
-              : <button type="button" className={styles.crumb} onClick={() => visit(target)}>{segment}</button>}
-          </li>
-        })}
-      </ol>
-      {path && total !== null && <span className="muted small">
-        {formatBytes(total)} {onScreen?.total_bytes ? t('treemap.ofRoot', {
-          share: formatPercent(total / onScreen.total_bytes, undefined, 1), name: summary.directory.name,
-        }) : null}
-      </span>}
-      {path && (level || comparison) && !current.error && <button type="button" className="button secondary small"
-        onClick={() => onHistory(path)}>
-        <Icon name="history" size={16} />{t('folderHistory.view')}
-      </button>}
-      {path && <button type="button" className="button quiet small" onClick={() => visit(parentPath(path))}>
-        <Icon name="up" size={16} />{t('treemap.up')}
-      </button>}
-      {comparison && side && <a className={styles.jump} href="#biggest-changes">{t('treemap.biggest')}</a>}
-    </nav>
+    {!path && breadcrumbs}
     {comparison && !gone && !comparable(comparison.from_scan, comparison.to_scan)
       && <Notice>{t('treemap.caution')}</Notice>}
     {changes && comparison && !gone && <div className={styles.balance}>

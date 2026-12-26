@@ -4,7 +4,7 @@ import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { demoStore } from '../demo/handlers'
 import { renderWithProviders, resetApi, server } from '../test/render'
-import { NOTES } from './notes'
+import { byKind, NOTES } from './notes'
 import { WhatsNew } from './WhatsNew'
 
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
@@ -30,7 +30,7 @@ describe('what\'s new', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     await userEvent.click(news)
     const dialog = await screen.findByRole('dialog', { name: "What's new" })
-    expect(dialog).toHaveTextContent(NOTES[0].en.title)
+    expect(dialog).toHaveTextContent(byKind(NOTES)[0].en.title)
     await userEvent.click(screen.getByRole('button', { name: 'Got it!' }))
     await waitFor(() => expect(demoStore().whatsNew().seen).toEqual([...ids, ...(demoStore().whatsNew().seen?.includes(EARLIER) ? [EARLIER] : [])].toSorted()))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
