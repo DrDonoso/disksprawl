@@ -181,6 +181,20 @@ export interface FavoriteSummaryOut {
   sparkline: (number | null)[]
 }
 
+export interface FileInspectionIn {
+  path: string
+  scan_finished_at: string
+  scan_id: number
+}
+
+export interface FileInspectionOut {
+  error_count: number
+  files: InspectedFileOut[]
+  inspected_at: string
+  measure: 'apparent' | 'disk'
+  mounted_path: string
+}
+
 export interface FolderChangeOut {
   delta: number
   from_finished_at: string
@@ -246,6 +260,14 @@ export interface HTTPValidationError {
 
 export interface HealthOut {
   status: string
+}
+
+export interface InspectedFileOut {
+  can_copy: boolean
+  extension: string | null
+  modified_at: string
+  name: string
+  size: number
 }
 
 export interface LoginIn {

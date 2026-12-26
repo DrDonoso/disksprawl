@@ -266,7 +266,9 @@
   gap: 4px;
 }
 
-.history {
+.rowActions > :first-child { margin-right: auto; min-width: 0; }
+
+.rowAction {
   display: grid;
   flex: none;
   place-items: center;
@@ -280,7 +282,7 @@
   color: var(--primary);
   cursor: pointer;
 }
-.history:hover { background: var(--surface); }
+.rowAction:hover { background: var(--surface); }
 
 .rowLink {
   display: inline-flex;
@@ -368,7 +370,7 @@
   .barHead span { font-size: 0.79rem; }
   .tableWrap :is(th,td) { padding: 6px 3px; font-size: 0.8rem; }
   .tableWrap :is(.rowLink, .rowName) svg { display: none; }
-  .history { height: 40px; }
+  .rowAction { height: 40px; }
   .biggest li strong { max-width: 12ch; }
   .historyLink { padding-inline: 4px; }
   .breadcrumbs .up { padding-inline: 5px; }

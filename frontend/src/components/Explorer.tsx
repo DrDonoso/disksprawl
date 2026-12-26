@@ -2,13 +2,14 @@ import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } 
 import { useLocation, useSearchParams } from 'react-router'
 import { ToggleButton, ToggleButtonGroup } from 'react-aria-components'
 import { ApiError, errorMessage } from '../api/client'
-import { useDiff, useFavorites, type useRetainedScans, useTree } from '../api/hooks'
+import { useDiff, useFavorites, useFileInspection, type useRetainedScans, useTree } from '../api/hooks'
 import type { DirectorySummaryOut, ScanOut } from '../api/schema.gen'
 import { useI18n } from '../i18n'
 import { changeBlocks, comparable, OTHER, parentPath, sizeBlocks, weekEarlier, type Block } from '../lib/blocks'
 import { formatBytes, formatDateTime, formatPercent } from '../lib/format'
 import { useMediaQuery } from '../lib/hooks'
 import { useTheme } from '../lib/theme'
+import { FileInspectionDialog } from './FileInspectionDialog'
 import { FollowFolder } from './FolderHistory'
 import { historyDays } from './History'
 import { Icon } from './Icon'
@@ -120,6 +121,13 @@ export function Explorer({ summary, scans, ref, onHistory }: {
   const total = changes ? comparison?.after ?? null : level?.size ?? null
   const past = chosen !== null && chosen !== summary.last_scan?.id
   const onScreen = changes ? comparison?.to_scan : level?.scan
+  const liveMap = !current.error && onScreen?.started_at && onScreen.finished_at && onScreen.has_detail
+    && onScreen.id === summary.last_scan?.id && onScreen.finished_at === summary.last_scan.finished_at
+    && Date.parse(onScreen.started_at) >= Date.parse(summary.directory.updated_at) && (!changes || comparison?.after !== null)
+    ? { scan_id: onScreen.id, scan_finished_at: onScreen.finished_at } : null
+  const { inspection, inspect, close: closeInspection } = useFileInspection(id)
+  useEffect(closeInspection, [closeInspection, locationKey, liveMap?.scan_id, liveMap?.scan_finished_at])
+  const inspectFolder = liveMap ? (path: string) => inspect({ ...liveMap, path }) : undefined
   const pastScan = past && !gone ? shown ?? (onScreen?.id === chosen ? onScreen : undefined) : undefined
   const showLatest = () => {
     go({ scan: null, from: null, ...(folderId !== null ? { path: gone ? '' : path } : {}) })
@@ -172,6 +180,7 @@ export function Explorer({ summary, scans, ref, onHistory }: {
     items, active, highlight,
     open: (block: Block) => block.navigable && block.path !== null ? visit(block.path) : locate(block.key),
     history: (block: Block) => { if (block.path !== null) onHistory(block.path) },
+    inspect: inspectFolder,
   }
 
   const folderActions = canFollow && <>
@@ -200,6 +209,10 @@ export function Explorer({ summary, scans, ref, onHistory }: {
         </li>
       })}
     </ol>
+    {inspectFolder && <button type="button" className={styles.historyLink} onClick={() => inspectFolder(path)}
+      aria-label={t('inspection.openPath', { path: folder })}>
+      <Icon name="inspect" size={19} />{t('inspection.open')}
+    </button>}
     {path && total !== null && <span className={`muted small ${styles.share}`}>
       {formatBytes(total)} {onScreen?.total_bytes ? t('treemap.ofRoot', {
         share: formatPercent(total / onScreen.total_bytes, undefined, 1), name: summary.directory.name,
@@ -298,5 +311,9 @@ export function Explorer({ summary, scans, ref, onHistory }: {
     {scans.isSuccess && !canCompare && !gone && <p className="muted small">
       {past ? t('errors.codes.no_previous_scan') : t('treemap.noComparison')}
     </p>}
+    {inspection && inspection.target.scan_id === liveMap?.scan_id
+      && inspection.target.scan_finished_at === liveMap.scan_finished_at && <FileInspectionDialog
+        inspection={inspection} root={summary.directory.path}
+        onRefresh={() => inspect(inspection.target)} onClose={closeInspection} />}
   </section>
 }

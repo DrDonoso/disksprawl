@@ -94,6 +94,28 @@ describe('the synthetic data', () => {
     expect(() => demo.tree(1, old?.id ?? 0, '')).toThrow(DemoError)
   })
 
+  test('inspections use current direct files, not a historical map or descendants', () => {
+    const { demo, advance } = store()
+    const [latest, old] = demo.retained(2)
+    const target = { scan_id: latest.id, scan_finished_at: latest.finished_at, path: 'Inbox' }
+    const result = demo.inspectFiles(2, target)
+    expect(result).toMatchObject({ mounted_path: '/data/photos/Inbox', inspected_at: new Date(NOW).toISOString() })
+    expect(result.files).toHaveLength(100)
+    expect(result.files.every((file, i) => !i || result.files[i - 1].size >= file.size)).toBe(true)
+    expect(demo.inspectFiles(2, { ...target, path: 'Albums' }).files).toEqual([])
+    expect(() => demo.inspectFiles(2, { ...target, path: '../media' })).toThrow('invalid_request')
+    expect(() => demo.inspectFiles(2, { ...target, path: 'not mapped' })).toThrow('path_not_found')
+    expect(() => demo.inspectFiles(2, { ...target, scan_id: old.id })).toThrow('inspection_stale')
+    demo.update(2, { ...demo.get(2).directory, measure: 'disk', excludes: ['*.jpg'] })
+    expect(() => demo.inspectFiles(2, target)).toThrow('inspection_stale')
+    const scan = demo.enqueue(2)
+    advance(8000)
+    const updated = demo.inspectFiles(2, { ...target, scan_id: scan.scan_id, scan_finished_at: demo.retained(2)[0].finished_at })
+    expect(updated.measure).toBe('disk')
+    expect(updated.files.length).toBeGreaterThan(0)
+    expect(updated.files.every(file => file.size % 4096 === 0 && file.extension !== 'jpg')).toBe(true)
+  })
+
   test('favorites keep measurements, not maps, and re-following cannot recreate pruned sizes', () => {
     const { demo, advance } = store()
     const movies = () => demo.folderHistory(1, 'Movies', 90)

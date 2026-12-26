@@ -1,0 +1,11 @@
+{
+  "kind": "new",
+  "en": {
+    "title": "Find the largest files in a folder",
+    "body": "Choose Inspect files on the latest map or in the folder list to see the largest 20, 50 or 100 files and copy a mounted path. The list uses live metadata, not a saved file history."
+  },
+  "es": {
+    "title": "Encuentra los ficheros más grandes de una carpeta",
+    "body": "Elige Inspeccionar ficheros en el último mapa o en la lista de carpetas para ver los 20, 50 o 100 ficheros más grandes y copiar su ruta de montaje. Se consultan los metadatos actuales, sin guardar los nombres en el historial."
+  }
+}

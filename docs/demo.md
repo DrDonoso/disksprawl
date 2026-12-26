@@ -64,6 +64,12 @@ shrinks. Move the slider to an older summary-only reading to see a size without 
 open a recent point. Unfollow Movies to see only the sizes its remaining maps provide. Reloading resets
 the demo's [favorites](configuration.md#folder-history-and-favorites) too.
 
+Try **[Inspect files](configuration.md#inspect-files)** in the folder list for **Media → Downloads**,
+then **Photos → Inbox** for all three limits. **Media → Movies** has subfolders but no direct
+files. Under **Backups → server**, `configs` shows partial results and `databases/postgres-data`
+shows a permission error. The demo generates file metadata in memory on request, in the same
+English and Spanish interface. It never inspects the visitor's device.
+
 Open **History** in **Media** or **Photos** for the same [volume forecast](configuration.md#volume-forecast).
 Their synthetic 9 TiB volume is 84% used and grows by 8.4 GiB per day. Change the thresholds under
 **⚙ Settings → General** to see the estimates change. In **Backups**, use is already critical but

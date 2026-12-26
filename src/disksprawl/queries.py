@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from . import forecast, settings_store
 from .capacity import percent
-from .db import CapacitySample, Directory, PathNode, Scan, utcnow
+from .db import CapacitySample, Directory, PathNode, Scan, ScanEntry, utcnow
 from .errors import AppError
 from .scanning import Live, Scanner, elapsed_since
 from .schemas import (
@@ -23,6 +23,7 @@ from .schemas import (
     DirectoryOut,
     DirectoryRef,
     DirectorySummaryOut,
+    FileInspectionIn,
     PreviousScanOut,
     ProgressOut,
     ScanOut,
@@ -319,6 +320,23 @@ def lookup_path(db: Session, directory_id: int, path: str) -> int | None:
             )
         )
     return node
+
+
+def inspection_directory(db: Session, directory_id: int, target: FileInspectionIn) -> DirectoryOut:
+    """The map authorizes a folder, not the files or measurement options to return."""
+    directory = get_directory(db, directory_id)
+    scan = _latest_scans(db, [directory_id], ("completed",)).get(directory_id)
+    # Scans don't store their root path, and deleting a directory can free both IDs for reuse.
+    if (
+        scan is None or scan.id != target.scan_id or not scan.has_detail
+        or scan.finished_at != target.scan_finished_at
+        or scan.started_at is None or scan.started_at < directory.updated_at
+    ):
+        raise AppError("inspection_stale", 409)
+    node = lookup_path(db, directory_id, target.path)
+    if node is None or db.get(ScanEntry, (scan.id, node)) is None:
+        raise AppError("path_not_found", 404)
+    return DirectoryOut.model_validate(directory)
 
 
 def folder_of(db: Session, directory_id: int, path: str, folder: int | None) -> tuple[int, str]:

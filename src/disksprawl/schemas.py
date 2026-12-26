@@ -30,6 +30,7 @@ ProgressKind = Literal["live", "folders", "none"]
 
 DEFAULT_EXCLUDES = ("#snapshot", ".snapshot", ".zfs")
 MAX_EXCLUDES = 50
+MAX_INSPECTED_FILES = 100
 FORBIDDEN_PATTERN_CHARACTERS = "/\\[]\0"
 
 
@@ -310,6 +311,28 @@ def relative_folder(value: str) -> str:
 SubfolderPath = Annotated[
     str, StringConstraints(min_length=1, max_length=65536), AfterValidator(relative_folder)
 ]
+
+
+class FileInspectionIn(Input):
+    scan_id: int = Field(strict=True, ge=1, le=2**53 - 1)
+    scan_finished_at: datetime
+    path: Annotated[str, StringConstraints(max_length=65536), AfterValidator(relative_folder)]
+
+
+class InspectedFileOut(Contract):
+    name: str
+    extension: str | None
+    size: int
+    modified_at: datetime
+    can_copy: bool
+
+
+class FileInspectionOut(Contract):
+    mounted_path: str
+    measure: Measure
+    inspected_at: datetime
+    files: list[InspectedFileOut] = Field(max_length=MAX_INSPECTED_FILES)
+    error_count: int
 
 
 class FavoriteIn(Input):
