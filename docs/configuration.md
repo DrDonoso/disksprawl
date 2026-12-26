@@ -214,8 +214,13 @@ the pin names and calendar settings; an older release can then expire those maps
 
 ## Folder history and favorites
 
-Choose **View folder history** (the clock icon) on a map tile, beside the open folder or in
-the folder list. The list includes folders with no subfolders and tiles too small for a button.
+Open a subfolder in **Contents** and select the empty star beside its name to follow it
+without leaving the map. The star fills in and a brief message confirms the change.
+Choose **History** next to the star to see that folder's measurements in the panel below.
+You can also open a folder's history with the clock on a map tile or in the folder list,
+then choose **Follow folder** there. The list includes folders with no subfolders and tiles
+too small for a button.
+
 **History** shows the directory, the full relative path and the sizes recorded for that folder
 over 30, 90 or 365 days. Select a point, or move the slider and press Enter, to open that exact
 folder and scan. If its map has expired, you can still inspect a saved size and date. Choose
@@ -234,8 +239,9 @@ or left it out below the storage minimum. Incomplete scans and read errors do no
 to the change. A directory edit or a change in measurement, filesystem boundary or exclusions
 starts a new comparison period. A change needs two comparable readings.
 
-All saved measurements survive restarts and map expiry while you follow the folder. Choose
-**Following → Unfollow** and confirm to stop recording and remove those extra sizes for everyone.
+All saved measurements survive restarts and map expiry while you follow the folder. Select
+the filled star or **Following** in the folder's history, then confirm **Unfollow** to stop
+recording and remove those extra sizes for everyone.
 Ordinary scans and their remaining maps are untouched. Following again cannot recover sizes
 from expired maps. Removing a directory also removes its favorites and their measurements.
 

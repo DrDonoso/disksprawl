@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, api, download, query } from './client'
 import type {
   AuthStatusOut, BrowseOut, CapacityHistoryOut, CronPreviewOut, DashboardOut, DiffOut, DirectoryIn, DirectoryListOut,
@@ -95,19 +95,25 @@ export function useFolderHistory(summary: DirectorySummaryOut, path: string, day
   })
 }
 
-export const useFavorites = (days: number) => useQuery({
+export const useFavorites = (days: number, enabled = true) => useQuery({
   queryKey: ['favorites', days],
   queryFn: ({ signal }) => api<FavoriteListOut>(`/favorites${query({ days })}`, 'GET', undefined, signal),
+  enabled,
   refetchInterval: IDLE_REFRESH,
 })
 
-export function useChangeFavorite() {
+export function useChangeFavorite(folder: FavoriteIn) {
   const client = useQueryClient()
-  return useMutation({
-    mutationFn: async (target: FavoriteIn | number) => typeof target === 'number'
-      ? api<void>(`/favorites/${target}`, 'DELETE') : api<FavoriteOut>('/favorites', 'POST', target),
+  // The explorer and the history can both show a button for the same folder.
+  const mutationKey = ['favorite', folder]
+  const busy = useIsMutating({ mutationKey }) > 0
+  const change = useMutation({
+    mutationKey,
+    mutationFn: async (favorite: number | null) => favorite === null
+      ? api<FavoriteOut>('/favorites', 'POST', folder) : api<void>(`/favorites/${favorite}`, 'DELETE'),
     onSettled: () => Promise.all(['favorites', 'folder-history'].map(key => client.invalidateQueries({ queryKey: [key] }))),
   })
+  return { change, busy }
 }
 
 export function useCapacityHistory(id: number, days: number) {

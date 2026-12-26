@@ -14,11 +14,46 @@
   border-radius: var(--radius);
 }
 
-.title { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.title { display: grid; gap: 4px; min-width: 0; margin-right: auto; overflow-wrap: anywhere; }
 .title h2 { font-size: 1.32rem; }
 .title p, .identity { white-space: pre-wrap; }
 .totals, .confirm, .help { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
+button.star { color: var(--primary); }
+.star[aria-pressed='true'] svg { color: var(--warn); fill: #f4b04f; }
+.confirm, .failure { flex-basis: 100%; order: 1; }
 .confirm p { flex: 1 1 20em; overflow-wrap: anywhere; }
+.toast {
+  position: fixed;
+  top: calc(var(--topbar-height) + 12px);
+  right: 16px;
+  z-index: 40;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  max-width: min(28rem, 100% - 32px);
+  overflow-wrap: anywhere;
+  padding: 14px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  font-weight: 600;
+  pointer-events: none;
+}
+.toast svg {
+  flex: none;
+  padding: 5px;
+  color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 10%, var(--surface));
+  border-radius: 50%;
+}
+@media (max-width: 760px) {
+  .toast {
+    top: auto;
+    bottom: calc(var(--demo-banner-height, 0px) + env(safe-area-inset-bottom) + 12px);
+  }
+}
+
 .help { background: var(--surface-2); border-radius: var(--radius-small); padding: 10px 12px; flex-wrap: nowrap; gap: 10px; }
 .help svg { flex: none; color: var(--primary); }
 

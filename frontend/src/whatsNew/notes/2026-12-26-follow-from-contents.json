@@ -1,0 +1,11 @@
+{
+  "kind": "improved",
+  "en": {
+    "title": "Follow a folder without leaving the map",
+    "body": "In Contents, select the star beside the open folder’s name. It fills in and a brief message confirms you’re following the folder. The clock next to it opens its history."
+  },
+  "es": {
+    "title": "Sigue una carpeta sin salir del mapa",
+    "body": "En Contenido, pulsa la estrella junto al nombre de la carpeta abierta. La estrella se rellena y un aviso breve confirma que ya sigues la carpeta. El reloj de al lado abre su historial."
+  }
+}

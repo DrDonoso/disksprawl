@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { errorMessage } from '../api/client'
 import { useChangeFavorite, useFavorites, useFolderHistory } from '../api/hooks'
 import type { DirectorySummaryOut, FolderChangeOut, FolderHistoryOut, FolderPointOut } from '../api/schema.gen'
@@ -130,6 +131,61 @@ function FolderChart({ data, shown, onOpen }: {
   </>
 }
 
+export function FollowFolder({ directoryId, path, favorite, disabled, iconOnly = false }: {
+  directoryId: number; path: string; favorite: number | null; disabled: boolean; iconOnly?: boolean
+}) {
+  const { t } = useI18n()
+  const { change, busy } = useChangeFavorite({ directory_id: directoryId, path })
+  const messageId = useId()
+  const [confirming, setConfirming] = useState<number | null>(null)
+  const toggle = useRef<HTMLButtonElement>(null)
+  const cancelButton = useRef<HTMLButtonElement>(null)
+  const { data: followed, reset } = change
+  useEffect(() => {
+    if (!followed) return
+    const timer = window.setTimeout(reset, 4000)
+    return () => window.clearTimeout(timer)
+  }, [followed, reset])
+  useEffect(() => {
+    if (confirming !== null) cancelButton.current?.focus()
+    else if ((change.isSuccess || change.isError) && document.activeElement === document.body) toggle.current?.focus({ preventScroll: true })
+  }, [confirming, change.isSuccess, change.isError])
+  const cancel = () => {
+    setConfirming(null)
+    toggle.current?.focus()
+  }
+  return <>
+    <button type="button" ref={toggle} className={iconOnly ? `icon-button ${styles.star}` : 'button secondary small'}
+      aria-pressed={favorite !== null} disabled={disabled || busy}
+      aria-label={iconOnly ? t('folderHistory.followPath', { path }) : undefined}
+      title={t(favorite !== null ? 'folderHistory.unfollow' : 'folderHistory.follow')}
+      onClick={() => {
+        if (favorite === null) change.mutate(null)
+        else {
+          reset()
+          setConfirming(confirming === favorite ? null : favorite)
+        }
+      }}>
+      <Icon name="star" size={iconOnly ? 26 : 17} fill={favorite !== null ? 'currentColor' : 'none'} />
+      {!iconOnly && t(favorite !== null ? 'folderHistory.following' : 'folderHistory.follow')}
+    </button>
+    {favorite !== null && confirming === favorite && <div className={`notice ${styles.confirm}`} role="group"
+      aria-labelledby={messageId} onKeyDown={event => { if (event.key === 'Escape') cancel() }}>
+      <p id={messageId} role="alert">{t('folderHistory.confirm', { path })}</p>
+      <button type="button" className="button danger small" disabled={disabled || busy}
+        onClick={() => change.mutate(favorite, { onSuccess: cancel })}>{t('folderHistory.unfollow')}</button>
+      <button type="button" ref={cancelButton} className="button quiet small" disabled={busy} onClick={cancel}>{t('common.cancel')}</button>
+    </div>}
+    {change.error && <div className={styles.failure}><Notice error>{errorMessage(change.error)}</Notice></div>}
+    {followed && followed.id === favorite && createPortal(
+      <div className={styles.toast} role="status">
+        <Icon name="check" size={30} />
+        {t('folderHistory.followed', { name: nameOf(followed.path) })}
+      </div>, document.body,
+    )}
+  </>
+}
+
 export function FolderHistory({ summary, path, days, range, shown, onOpen, onHistory }: {
   summary: DirectorySummaryOut; path: string; days: number; range: ReactNode; shown: number | null
   onOpen: (scan: number) => void; onHistory: SelectHistory
@@ -137,19 +193,7 @@ export function FolderHistory({ summary, path, days, range, shown, onOpen, onHis
   const { t } = useI18n()
   const { directory } = summary
   const history = useFolderHistory(summary, path, days)
-  const change = useChangeFavorite()
   const favorite = history.data?.favorite_id ?? null
-  const [confirming, setConfirming] = useState<number | null>(null)
-  const toggle = useRef<HTMLButtonElement>(null)
-  const cancelButton = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    if (confirming !== null) cancelButton.current?.focus()
-    else if (change.isSuccess && document.activeElement === document.body) toggle.current?.focus()
-  }, [confirming, change.isSuccess])
-  const cancel = () => {
-    setConfirming(null)
-    toggle.current?.focus()
-  }
   return <section className={`card ${historyStyles.history}`} id="history" tabIndex={-1}
     aria-labelledby="history-title" aria-describedby="history-path">
     <div className={historyStyles.head}>
@@ -157,30 +201,11 @@ export function FolderHistory({ summary, path, days, range, shown, onOpen, onHis
         <h2 id="history-title">{t('folderHistory.title', { name: nameOf(path) })}</h2>
         <p id="history-path" className="muted">{directory.name} › {path}</p>
       </div>
-      <div className={historyStyles.head}>
-        <button type="button" className="button quiet small" onClick={() => onHistory(directory.id, '')}>
-          <Icon name="back" size={17} />{t('folderHistory.back')}
-        </button>
-        <button type="button" ref={toggle} className="button secondary small" aria-pressed={favorite !== null}
-          disabled={!history.data || Boolean(history.error) || change.isPending}
-          title={favorite !== null ? t('folderHistory.unfollow') : t('folderHistory.follow')}
-          onClick={() => {
-            if (favorite !== null) setConfirming(confirming === favorite ? null : favorite)
-            else change.mutate({ directory_id: directory.id, path })
-          }}>
-          <Icon name="star" size={17} fill={favorite !== null ? 'currentColor' : 'none'} />
-          {t(favorite !== null ? 'folderHistory.following' : 'folderHistory.follow')}
-        </button>
-      </div>
+      <button type="button" className="button quiet small" onClick={() => onHistory(directory.id, '')}>
+        <Icon name="back" size={17} />{t('folderHistory.back')}
+      </button>
+      <FollowFolder directoryId={directory.id} path={path} favorite={favorite} disabled={!history.data || Boolean(history.error)} />
     </div>
-    {favorite !== null && confirming === favorite && <div className={`notice ${styles.confirm}`} role="group"
-      aria-labelledby="unfollow-message" onKeyDown={event => { if (event.key === 'Escape') cancel() }}>
-      <p id="unfollow-message" role="alert">{t('folderHistory.confirm', { path })}</p>
-      <button type="button" className="button danger small" disabled={change.isPending}
-        onClick={() => change.mutate(favorite, { onSuccess: cancel })}>{t('folderHistory.unfollow')}</button>
-      <button type="button" ref={cancelButton} className="button quiet small" disabled={change.isPending} onClick={cancel}>{t('common.cancel')}</button>
-    </div>}
-    {change.error && <Notice error>{errorMessage(change.error)}</Notice>}
     <div className={styles.layout}>
       <div className={styles.chart}>
         <div className={historyStyles.head}>
