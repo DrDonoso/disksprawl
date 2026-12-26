@@ -4,7 +4,7 @@
  * validation, the error format). A request no handler answers gets a 501 and a console error.
  */
 import { http, HttpResponse, type HttpHandler, type JsonBodyType, type PathParams } from 'msw'
-import type { DirectoryIn, FavoriteIn, GrowthRuleIn, PinIn, SettingsIn, WhatsNewSeenIn } from '../api/schema.gen'
+import type { DirectoryIn, FavoriteIn, FileInspectionIn, GrowthRuleIn, PinIn, SettingsIn, WhatsNewSeenIn } from '../api/schema.gen'
 import { contentDisposition } from './scanLog'
 import { DemoError, DemoStore } from './store'
 
@@ -154,6 +154,8 @@ export const handlers: HttpHandler[] = [
   http.get('/api/directories/:directoryId/tree', route(({ params, url }) =>
     store.tree(id(params, 'directoryId'), queryInt(url, 'scan', 0, 2 ** 31), url.searchParams.get('path') ?? '',
       queryInt(url, 'folder', 1, Number.MAX_SAFE_INTEGER)))),
+  http.post('/api/directories/:directoryId/inspect-files', route(async ({ params, request }) =>
+    store.inspectFiles(id(params, 'directoryId'), await body<FileInspectionIn>(request)))),
   http.get('/api/directories/:directoryId/diff', route(({ params, url }) =>
     store.diff(id(params, 'directoryId'), queryInt(url, 'from', 0, 2 ** 31), queryInt(url, 'to', 0, 2 ** 31),
       url.searchParams.get('path') ?? '', queryInt(url, 'folder', 1, Number.MAX_SAFE_INTEGER)))),

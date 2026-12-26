@@ -3,6 +3,7 @@
  * folder size is a pure function of time, so any scan of the past can be rebuilt on demand and a
  * reload gives the same demo (relative to the current date).
  */
+import type { DirectoryOut, InspectedFileOut } from '../api/schema.gen'
 import { random, seedOf } from './random'
 
 export const DAY = 86_400_000
@@ -56,6 +57,34 @@ export function leafSize(leaf: Leaf, time: number): number {
 }
 
 const alive = (leaf: Leaf, time: number) => time >= leaf.born && (leaf.died === undefined || time < leaf.died)
+
+/** Only a leaf at this exact path models loose files. A parent may have none at all. */
+export function directFiles(model: Model, path: string, now: number, directory: DirectoryOut,
+  excluded: (name: string) => boolean): InspectedFileOut[] {
+  const leaf = model.leaves.find(item => item.path === path && alive(item, now))
+  if (!leaf) return []
+  const r = random(seedOf(`${directory.path}/${path}`))
+  const examples = path === 'Downloads'
+    ? ['timelapse-norte.mov', 'material-vuelo-02.mkv', 'proyecto-montaje.7z', 'estudio.iso', 'montaje-final.mp4'] : []
+  const extensions = directory.path === '/data/photos' ? ['jpg', 'mov', 'heic']
+    : directory.path === '/data/documents' ? ['pdf', 'zip', 'txt']
+      : directory.path === '/data/backups' ? ['zst', 'tar', 'bak']
+        : path.startsWith('Music/') ? ['flac', 'mp3'] : ['mkv', 'mp4', 'mov', 'zip']
+  const stem = path.split('/').at(-1) || 'Export'
+  const digits = Math.max(3, String(leaf.files).length)
+  const files: InspectedFileOut[] = []
+  // Distribute the current bytes in descending order without generating a whole inventory.
+  const unit = 2 * leafSize(leaf, now) / (leaf.files * (leaf.files + 1))
+  for (let i = 0; i < leaf.files && files.length < 100; i++) {
+    const name = examples[i] ?? `${stem}-${String(i + 1).padStart(digits, '0')}.${extensions[i % extensions.length]}`
+    const modified = r.between(leaf.born, now)
+    if (excluded(name)) continue
+    const bytes = Math.round(unit * (leaf.files - i))
+    const size = directory.measure === 'disk' ? Math.ceil(bytes / 4096) * 4096 : bytes
+    files.push({ name, extension: name.slice(name.lastIndexOf('.') + 1), size, modified_at: new Date(modified).toISOString(), can_copy: true })
+  }
+  return files.sort((a, b) => b.size - a.size || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+}
 
 /** Every folder of a directory at a moment: its size, files and subfolders (all depths). */
 export function snapshot(model: Model, time: number): Map<string, Entry> {

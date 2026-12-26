@@ -6,7 +6,7 @@
 import { Cron } from 'croner'
 import type {
   BrowseOut, CapacityForecastOut, CapacityHistoryOut, CapacityOut, CronPreviewOut, DashboardOut, DiffChangeOut, DiffOut, DirectoryIn,
-  DirectoryOut, DirectorySummaryOut, EngineOut, FavoriteIn, FavoriteOut, FavoriteSummaryOut, FolderChangeOut,
+  DirectoryOut, DirectorySummaryOut, EngineOut, FavoriteIn, FavoriteOut, FavoriteSummaryOut, FileInspectionIn, FileInspectionOut, FolderChangeOut,
   FolderHistoryOut, FolderPointOut, ForecastTargetOut, GrowthEvaluationOut, GrowthRuleIn, GrowthRuleOut,
   PinIn, ProgressOut, RetainedScanOut, RetentionPreviewOut, ScanOut, ScanReferenceOut, SettingsIn, SettingsOut,
   TreeOut, WhatsNewOut, WhatsNewSeenIn,
@@ -15,7 +15,7 @@ import { t } from '../i18n'
 import { comparable, sameMeasurement, weekEarlier } from '../lib/blocks'
 import { BYTE_UNITS, growthUnit, validAmount } from '../lib/growth'
 import {
-  DAY, OTHER_FOLDERS, VOLUMES, allFolders, backupsModel, documentsModel, genericModel, leafSize, mediaModel, photosModel,
+  DAY, OTHER_FOLDERS, VOLUMES, allFolders, backupsModel, directFiles, documentsModel, genericModel, leafSize, mediaModel, photosModel,
   snapshot, type Entry, type Model,
 } from './model'
 import { random } from './random'
@@ -691,6 +691,36 @@ export class DemoStore {
       scan: this.out(scan), path, size: own.size, files: scan.engine === 'du' ? null : own.files, dirs: own.dirs,
       other_size: Math.max(own.size - children.reduce((sum, child) => sum + child.size, 0), 0),
       children: children.map(child => ({ ...child, files: scan.engine === 'du' ? null : child.files })),
+    }
+  }
+
+  inspectFiles(id: number, body: FileInspectionIn): FileInspectionOut {
+    this.tick()
+    const { scan_id, scan_finished_at, path } = body
+    if (!Number.isSafeInteger(scan_id) || scan_id < 1 || !relativeFolder(path)
+      || typeof scan_finished_at !== 'string' || !Number.isFinite(Date.parse(scan_finished_at))
+      || Object.keys(body).some(key => !['path', 'scan_id', 'scan_finished_at'].includes(key))) throw new DemoError('invalid_request')
+    const { directory, model } = this.get(id)
+    const latest = this.completed(id)[0]
+    if (!latest?.started_at || latest.id !== scan_id || latest.finished_at !== scan_finished_at
+      || !this.maps.has(scan_id) || latest.started_at < directory.updated_at) {
+      throw new DemoError('inspection_stale', 409)
+    }
+    if (!this.folders(id, latest).has(path)) throw new DemoError('path_not_found', 404)
+    const now = this.clock()
+    const patterns = directory.excludes.map(pattern => new RegExp(
+      `^${pattern.replace(/[.+^${}()|]/g, '\\$&').replace(/\*+/g, '.*').replaceAll('?', '.')}$`, 'su',
+    ))
+    const excluded = (name: string) => patterns.some(pattern => pattern.test(name))
+    if ((path && path.split('/').some(excluded)) || !snapshot(model, now).has(path)) {
+      throw new DemoError('inspection_unavailable', 404)
+    }
+    if (model.unreadable.includes(path)) throw new DemoError('inspection_denied', 403)
+    const mounted_path = path ? `${directory.path}/${path}` : directory.path
+    return {
+      mounted_path, inspected_at: iso(now), measure: directory.measure,
+      files: directFiles(model, path, now, directory, excluded),
+      error_count: mounted_path === '/data/backups/server/configs' ? 1 : 0,
     }
   }
 

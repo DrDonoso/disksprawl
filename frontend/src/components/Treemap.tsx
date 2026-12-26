@@ -12,7 +12,7 @@ import styles from './Treemap.module.css'
 const MIN_INTERACTIVE = 40
 
 /** A squarified treemap of `items` (largest first), filling its container. */
-export function Treemap({ items, label, empty, changes, active, highlight, open, history }: {
+export function Treemap({ items, label, empty, changes, active, highlight, open, history, inspect }: {
   items: Block[]
   label: string
   empty: ReactNode
@@ -21,6 +21,7 @@ export function Treemap({ items, label, empty, changes, active, highlight, open,
   highlight: (key: string | null) => void
   open: (item: Block) => void
   history: (item: Block) => void
+  inspect?: (path: string) => void
 }) {
   const [ref, size] = useElementSize<HTMLDivElement>()
   const theme = useTheme()
@@ -36,8 +37,9 @@ export function Treemap({ items, label, empty, changes, active, highlight, open,
       const style = { left: tile.x, top: tile.y, width: tile.w, height: tile.h, background: item.color, color }
       const roomy = tile.w >= 138 && tile.h >= 110
       const showHistory = item.path !== null && tile.w >= 96 && tile.h >= 72
+      const showInspect = inspect && roomy && item.path !== null && item.after !== null
       const content = tile.w > 48 && tile.h > 30 ? <>
-        <span className={styles.title} data-action={showHistory}>
+        <span className={styles.title} data-action={showHistory} data-inspect={showInspect}>
           <span className={styles.name}>{item.name}</span>
           {item.navigable && tile.w > 78 && <Icon name="chevron" size={15} />}
         </span>
@@ -59,7 +61,13 @@ export function Treemap({ items, label, empty, changes, active, highlight, open,
           onFocus={() => highlight(item.key)} onBlur={() => highlight(null)} onClick={() => open(item)}>
           {content}{content && <span className="visually-hidden"> ({t(item.navigable ? 'treemap.openHint' : 'treemap.locate')})</span>}
         </button>
-        {showHistory && item.path !== null && <button type="button" className={styles.history}
+        {showInspect && item.path !== null && <button type="button" className={styles.action}
+          style={{ left: tile.x + tile.w - 73, top: tile.y + 5 }}
+          aria-label={t('inspection.openPath', { path: item.path })} title={t('inspection.open')}
+          onFocus={() => highlight(item.key)} onBlur={() => highlight(null)} onClick={() => inspect(item.key)}>
+          <Icon name="inspect" size={18} />
+        </button>}
+        {showHistory && item.path !== null && <button type="button" className={styles.action}
           style={{ left: tile.x + tile.w - 37, top: tile.y + 5 }}
           aria-label={t('folderHistory.viewPath', { path: item.path })} title={t('folderHistory.view')}
           onFocus={() => highlight(item.key)} onBlur={() => highlight(null)} onClick={() => history(item)}>

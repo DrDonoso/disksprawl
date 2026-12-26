@@ -247,6 +247,49 @@ for (const [language, messages] of [['en', en], ['es', es]] as [string, Texts][]
     await expect(page.getByRole('region', { name: messages.history.forecast.title })).toBeVisible()
   })
 
+  test(`live file inspection preserves the map and pages without rereading (${language})`, async ({ page }) => {
+    const phone = language === 'es'
+    if (phone) await page.setViewportSize({ width: 390, height: 844 })
+    await page.addInitScript(value => localStorage.setItem('disksprawl_language', value), language)
+    await enter(page, '/directories/1', messages)
+    const text = messages.inspection
+    if (phone) await page.getByRole('button', { name: messages.treemap.list, exact: true }).click()
+    const source = phone
+      ? page.getByRole('region', { name: fill(messages.treemap.tableCaption, 'Media') })
+      : page.getByRole('group', { name: fill(messages.treemap.label, 'Media') })
+    const movies = source.getByRole('button', { name: fill(text.openPath, 'Movies'), exact: true })
+    await movies.press('Enter')
+    const dialog = page.getByRole('dialog', { name: text.title })
+    await expect(dialog).toContainText(text.empty)
+    await page.keyboard.press('Escape')
+    await expect(movies).toBeFocused()
+
+    await enter(page, '/directories/2?path=Inbox', messages)
+    const url = page.url()
+    const reads: string[] = []
+    page.on('request', request => {
+      if (request.url().endsWith('/inspect-files')) reads.push(request.url())
+    })
+    const inspect = page.getByRole('button', { name: fill(text.openPath, 'Inbox'), exact: true })
+    await inspect.press('Enter')
+    await expect(dialog.getByRole('rowheader')).toHaveCount(5)
+    await expect(dialog).toContainText('/data/photos/Inbox')
+    await expect(dialog).toContainText(text.live)
+    await expect(dialog.getByRole('radio', { name: '20' })).toBeChecked()
+    await dialog.getByRole('radio', { name: '100' }).click()
+    await dialog.getByRole('button', { name: text.next }).click()
+    await expect(dialog.getByRole('status')).toHaveText(/6–10 .* 100 /)
+    expect(reads).toHaveLength(1)
+    expect(await dialog.evaluate(element => element.scrollWidth <= window.innerWidth)).toBe(true)
+    await expectAccessible(page)
+    await dialog.getByRole('button', { name: text.refresh }).click()
+    await expect(dialog).toContainText('1–5')
+    expect(reads).toHaveLength(2)
+    await dialog.getByRole('button', { name: messages.common.close }).click()
+    await expect(inspect).toBeFocused()
+    await expect(page).toHaveURL(url)
+  })
+
   test(`folder alerts preview, edit and open the exact comparison without sending (${language})`, async ({ page }) => {
     if (language === 'es') await page.setViewportSize({ width: 390, height: 844 })
     await page.addInitScript(value => localStorage.setItem('disksprawl_language', value), language)

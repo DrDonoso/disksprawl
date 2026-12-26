@@ -25,6 +25,7 @@ interface FolderActions {
   highlight: (key: string | null) => void
   open: (item: Block) => void
   history: (item: Block) => void
+  inspect?: (path: string) => void
 }
 
 /** The first-level changes are independent. The deeper "biggest changes" can overlap. */
@@ -57,7 +58,7 @@ export function ChangeBars({ items, active, highlight, open }: FolderActions) {
 
 type Sort = 'size' | 'name' | 'change'
 
-export function FolderList({ items, caption, total, changes, comparing, past, active, highlight, open, history, search,
+export function FolderList({ items, caption, total, changes, comparing, past, active, highlight, open, history, inspect, search,
   onSearch, target, targetRef }: FolderActions & {
   caption: string
   total: number | null
@@ -111,7 +112,11 @@ export function FolderList({ items, caption, total, changes, comparing, past, ac
                   <Icon name="folder" size={16} />{row.name}
                 </button>
                 : <span className={styles.rowName}>{row.path !== null && <Icon name="folder" size={16} />}{row.name}</span>}
-              {row.path !== null && <button type="button" className={styles.history} onClick={() => history(row)}
+              {inspect && row.path !== null && row.after !== null && <button type="button" className={styles.rowAction}
+                onClick={() => inspect(row.key)} aria-label={t('inspection.openPath', { path: row.path })} title={t('inspection.open')}>
+                <Icon name="inspect" size={17} />
+              </button>}
+              {row.path !== null && <button type="button" className={styles.rowAction} onClick={() => history(row)}
                 aria-label={t('folderHistory.viewPath', { path: row.path })} title={t('folderHistory.view')}>
                 <Icon name="history" size={17} />
               </button>}

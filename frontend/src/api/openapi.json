@@ -964,6 +964,76 @@
         "title": "FavoriteSummaryOut",
         "type": "object"
       },
+      "FileInspectionIn": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "maxLength": 65536,
+            "title": "Path",
+            "type": "string"
+          },
+          "scan_finished_at": {
+            "format": "date-time",
+            "title": "Scan Finished At",
+            "type": "string"
+          },
+          "scan_id": {
+            "maximum": 9007199254740991.0,
+            "minimum": 1.0,
+            "title": "Scan Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "scan_id",
+          "scan_finished_at",
+          "path"
+        ],
+        "title": "FileInspectionIn",
+        "type": "object"
+      },
+      "FileInspectionOut": {
+        "properties": {
+          "error_count": {
+            "title": "Error Count",
+            "type": "integer"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/InspectedFileOut"
+            },
+            "maxItems": 100,
+            "title": "Files",
+            "type": "array"
+          },
+          "inspected_at": {
+            "format": "date-time",
+            "title": "Inspected At",
+            "type": "string"
+          },
+          "measure": {
+            "enum": [
+              "apparent",
+              "disk"
+            ],
+            "title": "Measure",
+            "type": "string"
+          },
+          "mounted_path": {
+            "title": "Mounted Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mounted_path",
+          "measure",
+          "inspected_at",
+          "files",
+          "error_count"
+        ],
+        "title": "FileInspectionOut",
+        "type": "object"
+      },
       "FolderChangeOut": {
         "properties": {
           "delta": {
@@ -1366,6 +1436,47 @@
           "status"
         ],
         "title": "HealthOut",
+        "type": "object"
+      },
+      "InspectedFileOut": {
+        "properties": {
+          "can_copy": {
+            "title": "Can Copy",
+            "type": "boolean"
+          },
+          "extension": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extension"
+          },
+          "modified_at": {
+            "format": "date-time",
+            "title": "Modified At",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "extension",
+          "size",
+          "modified_at",
+          "can_copy"
+        ],
+        "title": "InspectedFileOut",
         "type": "object"
       },
       "LoginIn": {
@@ -3201,6 +3312,55 @@
           }
         },
         "summary": "Subfolder History"
+      }
+    },
+    "/api/directories/{directory_id}/inspect-files": {
+      "post": {
+        "operationId": "inspect_files_api_directories__directory_id__inspect_files_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "directory_id",
+            "required": true,
+            "schema": {
+              "title": "Directory Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileInspectionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileInspectionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Inspect Files"
       }
     },
     "/api/directories/{directory_id}/overview": {

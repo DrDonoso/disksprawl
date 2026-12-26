@@ -93,6 +93,9 @@ and exactly which folders grew or shrank between two scans. It only ever reads y
 - A navigable **treemap** with stable folder colors drawn from the DiskSprawl logo, breadcrumbs
   and a searchable, sortable table at each level. Choose a scan to see the folders as they were
   then. On a phone, switch between the map and the list without losing your place.
+- **[Inspect files](docs/configuration.md#inspect-files)** on the latest map to see the largest
+  20, 50 or 100 files directly in a folder and copy a mounted path. This reads live metadata
+  only when you ask. Scans do not keep a file inventory.
 - **Changes** compares two dated scans. The bars rank folders by the size of the change, with
   decreases in teal and increases in coral. The optional map uses the larger of each folder's two
   sizes, while percentages in the table always use the final scan. A missing folder is not proof

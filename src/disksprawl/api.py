@@ -1,10 +1,14 @@
 """The HTTP API under /api. Every route but version and sign-in needs a session when a password
 is configured; every write needs the same-origin checks of the security middleware."""
 
+import asyncio
+import threading
+from contextlib import suppress
 from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import PlainTextResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -13,6 +17,7 @@ from . import (
     cron,
     folder_history,
     growth,
+    inspection,
     notifications,
     paths,
     queries,
@@ -38,12 +43,15 @@ from .schemas import (
     DiffOut,
     DirectoryIn,
     DirectoryListOut,
+    DirectoryOut,
     DirectorySummaryOut,
     EngineListOut,
     EngineOut,
     FavoriteIn,
     FavoriteListOut,
     FavoriteOut,
+    FileInspectionIn,
+    FileInspectionOut,
     FolderHistoryOut,
     GrowthEvaluationOut,
     GrowthRuleIn,
@@ -333,6 +341,40 @@ def tree(
     folder: Annotated[int | None, Query(ge=1, le=2**53 - 1)] = None,
 ) -> TreeOut:
     return queries.tree(db, directory_id, scan, path, folder)
+
+
+@router.post("/directories/{directory_id}/inspect-files", response_model=FileInspectionOut)
+async def inspect_files(
+    directory_id: int, body: FileInspectionIn, request: Request
+) -> FileInspectionOut:
+    stopped = threading.Event()
+
+    def target() -> DirectoryOut:
+        with request.app.state.sessions() as db:
+            return queries.inspection_directory(map_snapshot(db), directory_id, body)
+
+    def read() -> FileInspectionOut:
+        directory = target()
+        result = inspection.read_files(config(request).scan_root, directory, body.path, stopped)
+        # Don't hold a snapshot over NAS I/O or return data for a map that changed meanwhile.
+        if target().updated_at != directory.updated_at:
+            raise AppError("inspection_stale", 409)
+        return result
+
+    async def watch_disconnect() -> None:
+        # FastAPI has already consumed the body. Wait for the browser's AbortController.
+        while (await request.receive())["type"] != "http.disconnect":
+            pass
+        stopped.set()
+
+    watcher = asyncio.create_task(watch_disconnect())
+    try:
+        return await run_in_threadpool(read)
+    finally:
+        stopped.set()
+        watcher.cancel()
+        with suppress(asyncio.CancelledError):
+            await watcher
 
 
 @router.get("/directories/{directory_id}/diff", response_model=DiffOut)

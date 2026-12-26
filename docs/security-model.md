@@ -1,6 +1,6 @@
 # Security model
 
-DiskSprawl reads the folders you give it and shows their names and sizes. This page describes
+DiskSprawl measures the folders you give it and can show file metadata on demand. This page describes
 what it can reach, how access to it is protected, and how to deploy it safely. To report a
 vulnerability, see [SECURITY.md](../SECURITY.md).
 
@@ -20,8 +20,8 @@ vulnerability, see [SECURITY.md](../SECURITY.md).
 
 ## Read-only by design
 
-DiskSprawl never needs to write to, open or change the folders it measures: it lists them and
-reads their metadata. The deployment makes that a guarantee rather than a promise:
+DiskSprawl lists folders and reads metadata without changing them. The deployment makes that
+a guarantee rather than a promise:
 
 - The folders are mounted **read-only** (`:ro`), and a read-only account on the NAS is
   recommended for network shares.
@@ -35,7 +35,12 @@ reads their metadata. The deployment makes that a guarantee rather than a promis
   file system, and exclusion patterns are validated (names, `*` and `?` only) before they reach an
   engine. Symbolic links are never followed while scanning.
 
-DiskSprawl never reads the contents of files.
+DiskSprawl never reads the contents of files. [Inspect files](configuration.md#inspect-files)
+requires the same access as the directory. The API checks the folder against the latest map
+since the last directory edit, then opens each directory component under `/data` without
+following links. An ambiguous stored folder name is refused rather than interpreted as a
+different path. Only direct regular files are eligible; exclusions and the configured file
+system boundary still apply.
 
 ## Access and the optional password
 
@@ -58,10 +63,10 @@ API request requires a sign-in, except the health check (`/health`), the version
 
 ## Without a password
 
-An open installation lets anyone who can reach it see the names and sizes of the folders, add
-directories inside `/data` and start scans, which load the storage. It cannot read or change any
-file. Leave it open only on a network where everyone is trusted, and set a password otherwise, or
-when DiskSprawl is published through a reverse proxy.
+An open installation lets anyone who can reach it see folder names and sizes, inspect live file
+names, sizes and modification times, add directories inside `/data` and start scans, which load
+the storage. It cannot read file contents or change files. Leave it open only on a network where
+everyone is trusted. Set a password otherwise, or when publishing through a reverse proxy.
 
 ## Cross-site requests
 
@@ -126,6 +131,11 @@ so trusting a network that untrusted clients can use would let them evade it. Se
   They are deleted after the days set in **⚙ Settings → General** (30 by default).
 - **Not stored**: file contents, the names of files (except those that could not be read) and the
   password.
+- **Live inspections** return up to 100 names, extensions, sizes and modification times to the
+  requesting browser, with the mounted folder and inspection time. They create no scan, database
+  records or logs of names, even on read errors. The response is marked `no-store`; the interface
+  keeps results only while the dialog is open, not in URLs or browser storage. **Copy path**
+  explicitly places a mounted path on the device's clipboard, outside DiskSprawl's control.
 - **Logs** of the container identify directories and scans by number. Database errors never
   include the values of their parameters, and unexpected errors log their type and stack trace but
   not their message. When an engine fails, its last error lines are logged, and they may quote

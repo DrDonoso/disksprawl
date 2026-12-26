@@ -1,9 +1,9 @@
-import { useCallback } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { keepPreviousData, useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, api, download, query } from './client'
 import type {
   AuthStatusOut, BrowseOut, CapacityHistoryOut, CronPreviewOut, DashboardOut, DiffOut, DirectoryIn, DirectoryListOut,
-  DirectorySummaryOut, EngineListOut, FavoriteIn, FavoriteListOut, FavoriteOut, FolderHistoryOut,
+  DirectorySummaryOut, EngineListOut, FavoriteIn, FavoriteListOut, FavoriteOut, FileInspectionIn, FileInspectionOut, FolderHistoryOut,
   GrowthEvaluationOut, GrowthRuleIn, GrowthRuleListOut, GrowthRuleOut,
   PinListOut, ProgressOut, RetainedScanListOut, RetentionPreviewOut, ScanListOut, ScanOut, SettingsIn, SettingsOut, TreeOut,
   VersionOut, WhatsNewOut,
@@ -56,6 +56,37 @@ export function useTree(id: number, path: string, scan: number | null, enabled: 
     placeholderData: keepPreviousData,
     retry: false,
   })
+}
+
+export type FileInspection = { target: FileInspectionIn } & (
+  | { status: 'loading' }
+  | { status: 'ready'; result: FileInspectionOut }
+  | { status: 'error'; error: unknown }
+)
+
+/** File names stay out of the query cache. Only a click can start or repeat the read. */
+export function useFileInspection(id: number) {
+  const [inspection, setInspection] = useState<FileInspection | null>(null)
+  const request = useRef<AbortController | null>(null)
+  useEffect(() => () => request.current?.abort(), [])
+  const close = useCallback(() => {
+    request.current?.abort()
+    request.current = null
+    setInspection(null)
+  }, [])
+
+  function inspect(target: FileInspectionIn) {
+    request.current?.abort()
+    const controller = new AbortController()
+    request.current = controller
+    const { signal } = controller
+    setInspection({ target, status: 'loading' })
+    void api<FileInspectionOut>(`/directories/${id}/inspect-files`, 'POST', target, signal).then(
+      result => { if (!signal.aborted) setInspection({ target, status: 'ready', result }) },
+      (error: unknown) => { if (!signal.aborted) setInspection({ target, status: 'error', error }) },
+    )
+  }
+  return { inspection, inspect, close }
 }
 
 export function useDiff(id: number, path: string, from: number | null, to: number | null, enabled: boolean, folder: number | null = null) {

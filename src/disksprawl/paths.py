@@ -3,6 +3,8 @@ inside /data can never lead the scanner or the folder picker anywhere else."""
 
 import os
 import posixpath
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 from .errors import AppError
@@ -44,6 +46,47 @@ def resolve(path: str, scan_root: Path) -> Path:
     if not real.is_dir():
         raise AppError("path_not_directory", fields={"path": "path_not_directory"})
     return real
+
+
+@contextmanager
+def inspection_folder(
+    scan_root: Path, directory: str, path: str, one_filesystem: bool, check: Callable[[], None]
+) -> Iterator[tuple[int, int | None]]:
+    """Open the mapped folder without following links, even if a component is replaced."""
+    base = Path(directory)
+    if not inside(base, scan_root):
+        raise AppError("path_outside_root")
+    flags = os.O_DIRECTORY | os.O_NOFOLLOW
+    # Ancestors need only search permission. Open the final folder for listing separately.
+    search = flags | getattr(os, "O_PATH", os.O_RDONLY)
+    fd = os.open(scan_root, search)
+
+    def descend(name: str) -> None:
+        nonlocal fd
+        check()
+        if name in ("", ".", ".."):
+            raise AppError("path_invalid")
+        child = os.open(name, search, dir_fd=fd)
+        os.close(fd)
+        fd = child
+
+    try:
+        for part in base.relative_to(scan_root).parts:
+            descend(part)
+        device = os.fstat(fd).st_dev if one_filesystem else None
+        if path:
+            for part in path.split("/"):
+                descend(part)
+                if device is not None and os.fstat(fd).st_dev != device:
+                    raise AppError("inspection_unavailable", 404)
+        check()
+        listing = os.open(".", flags | os.O_RDONLY, dir_fd=fd)
+        try:
+            yield listing, device
+        finally:
+            os.close(listing)
+    finally:
+        os.close(fd)
 
 
 def browse(path: str | None, scan_root: Path) -> tuple[str, str | None, list[tuple[str, str]]]:

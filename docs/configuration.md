@@ -15,6 +15,7 @@ the web interface.
 - [Folders to analyze](#folders-to-analyze)
 - [Settings in the interface](#settings-in-the-interface)
 - [Scan retention](#scan-retention)
+- [Inspect files](#inspect-files)
 - [Folder history and favorites](#folder-history-and-favorites)
 - [Volume forecast](#volume-forecast)
 - [Scan logs](#scan-logs)
@@ -211,6 +212,30 @@ confirmation, pass the returned `confirmation` as a query parameter on the write
 or stale confirmation returns HTTP 409 without applying the change. Preview again; the
 affected scans can change even when the count does not. Downgrading the database removes
 the pin names and calendar settings; an older release can then expire those maps.
+
+## Inspect files
+
+In **Contents**, choose **Inspect files** beside the current folder, on a large map tile or in
+the folder list. The list works even for tiny tiles and folders with no stored subfolders. Use
+the latest completed map, not an earlier scan. In **Changes**, a folder that appears only in
+the older scan is not eligible. After editing a directory, run a new scan first.
+
+The list shows **what is there now**, not what was there at scan time. It includes only regular
+files directly in that folder, not the small subfolders grouped with them on the map. It uses
+the directory's current measurement, exclusions and file system boundary. Hard links in the
+folder appear once, under the first eligible name in alphabetical order.
+
+One inspection reads metadata for the whole folder and keeps at most the largest 100 files in
+memory. Choose **20** (the default), **50** or **100** and page through five at a time without
+reading the folder again. Check the inspection time and choose **Refresh** for a new reading.
+If a file disappears or cannot be read, the results may be partial. **Cancel** or close the
+dialog to abort the request. The server stops between operations once it sees the disconnect;
+a blocked network file system call may still have to return.
+
+**Copy path** copies the path inside the container (for example `/data/media/clip.mov`), not
+the host or NAS path. If the browser blocks the clipboard, select the path and copy it manually.
+Names with [escaped bytes](engines.md#names-that-are-not-utf-8) are shown but cannot be copied
+exactly as text. DiskSprawl never reads file contents or saves the list.
 
 ## Folder history and favorites
 
