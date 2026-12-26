@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { Link, useNavigationType } from 'react-router'
 import { errorMessage, query } from '../api/client'
-import { useDashboard } from '../api/hooks'
+import { useDashboard, useFavorites } from '../api/hooks'
 import type { CapacityForecastOut, DirectorySummaryOut, SettingsOut } from '../api/schema.gen'
 import { useI18n } from '../i18n'
 import { directoryChanges, type VolumeSummary } from '../lib/dashboard'
@@ -9,7 +9,10 @@ import { formatBytes, formatDateTime, formatDelta, formatPercent, formatRelative
 import { useNow } from '../lib/hooks'
 import { progressPhase } from '../lib/messages'
 import { Freshness } from './DirectoryPage'
+import { FavoriteSummary } from './FolderHistory'
+import { DEFAULT_HISTORY_DAYS } from './History'
 import { Icon } from './Icon'
+import { ChartState } from './LineChart'
 import { Bar, levelOf, Notice, type Level } from './ui'
 import styles from './Dashboard.module.css'
 
@@ -72,6 +75,44 @@ function Attention({ readings, items, now }: {
         })}
         {warnings.map(volumeIssue)}
       </ul>}
+  </section>
+}
+
+function FavoriteCards({ items }: { items: DirectorySummaryOut[] }) {
+  const { t } = useI18n()
+  const favorites = useFavorites(DEFAULT_HISTORY_DAYS)
+  if (favorites.isSuccess && !favorites.data.items.length) return null
+  const lastScans = new Map(items.map(({ directory, last_scan }) => [directory.id, last_scan?.id]))
+  return <section aria-labelledby="dashboard-favorites">
+    <div className={styles.favoriteHeading}>
+      <h2 id="dashboard-favorites"><Icon name="star" size={19} />{t('folderHistory.favorites')}</h2>
+      {favorites.data?.items.some(item => item.change) &&
+        <span className="muted small">{t('dashboard.favoritePeriod', { count: DEFAULT_HISTORY_DAYS })}</span>}
+    </div>
+    <ChartState query={favorites} empty={null}>
+      <ul className={styles.favorites}>
+        {favorites.data?.items.map(item => {
+          const { path, latest, directory_id: id } = item
+          const history = `/directories/${id}${query({ historyPath: path })}#history`
+          const earlier = latest?.openable && latest.scan_id !== lastScans.get(id)
+          const map = latest?.openable
+            ? `/directories/${id}${query({ path, scan: earlier ? latest.scan_id : null })}#contents` : null
+          return <li key={item.id} className={`card ${styles.favorite}`}>
+            <Link className={styles.shortcut} to={map ?? history}>
+              <FavoriteSummary item={item} card />
+              {earlier && <span className={`small ${styles.warning}`}>{t('dashboard.earlierMap')}</span>}
+              {!map && <span className={`small ${styles.action}`}>
+                <Icon name="history" size={16} />{t('dashboard.historyOnly')}
+              </span>}
+            </Link>
+            {map && <Link to={history} className={`icon-button ${styles.historyLink}`}
+              aria-label={t('folderHistory.viewPath', { path: `${item.directory_name} › ${path}` })} title={t('folderHistory.view')}>
+              <Icon name="history" />
+            </Link>}
+          </li>
+        })}
+      </ul>
+    </ChartState>
   </section>
 }
 
@@ -233,6 +274,7 @@ export function Dashboard({ items, volumes, settings }: {
       <Link className="button secondary small" to="?settings=new"><Icon name="plus" size={16} />{t('home.add')}</Link>
     </header>
     <Attention readings={readings} items={items} now={now} />
+    <FavoriteCards items={items} />
     <section aria-labelledby="dashboard-volumes">
       <h2 id="dashboard-volumes">{t('sidebar.volumes')}</h2>
       <div className={styles.volumes}>

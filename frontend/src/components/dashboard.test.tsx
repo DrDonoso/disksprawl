@@ -21,6 +21,60 @@ function overview(items = demo.list()) {
 }
 
 describe('server overview', () => {
+  test('favorites link to the folder and its history across directories without loading each chart', async () => {
+    demo.follow({ directory_id: 1, path: 'Music/Cedar & Pine' })
+    demo.follow({ directory_id: 1, path: 'Movies/Sunday Machine (2026)' })
+    const charts = vi.spyOn(demo, 'folderHistory')
+    const scans = vi.spyOn(demo, 'enqueue')
+    renderWithProviders(overview())
+    const cards = within(screen.getByRole('region', { name: 'Favorites' }))
+    const movies = await cards.findByRole('link', { name: /^Movies/ })
+    expect(movies).toHaveAttribute('href', '/directories/1?path=Movies#contents')
+    expect(movies).toHaveTextContent('976 GiB')
+    expect(movies).toHaveTextContent('+116 GiB')
+    expect(cards.getByRole('link', { name: /^Projects/ })).toHaveAttribute('href', '/directories/4?path=Projects#contents')
+    expect(cards.getByRole('link', { name: /^Cedar & Pine/ })).toHaveAttribute('href', '/directories/1?path=Music%2FCedar+%26+Pine#contents')
+    expect(cards.getByRole('link', { name: 'View folder history: Media › Music/Cedar & Pine' }))
+      .toHaveAttribute('href', '/directories/1?historyPath=Music%2FCedar+%26+Pine#history')
+    const single = cards.getByRole('link', { name: /^Sunday Machine/ })
+    expect(single).toHaveTextContent('31 GiB')
+    expect(single).not.toHaveTextContent('Net change:')
+    expect(charts).not.toHaveBeenCalled()
+    expect(scans).not.toHaveBeenCalled()
+  })
+
+  test('a missing folder opens its dated map, then only history once that map expires', async () => {
+    const folder = demo.follow({ directory_id: 1, path: 'Series/Overland' })
+    const point = demo.favorites(90).find(item => item.id === folder.id)?.latest
+    if (!point?.openable) throw new Error('Missing historical map')
+    const { client } = renderWithProviders(overview())
+    const cards = within(screen.getByRole('region', { name: 'Favorites' }))
+    const shortcut = await cards.findByRole('link', { name: /^Overland/ })
+    expect(shortcut).toHaveTextContent('Earlier map')
+    expect(shortcut).toHaveTextContent(formatDateTime(point.finished_at))
+    expect(shortcut).toHaveAttribute('href', `/directories/1?path=Series%2FOverland&scan=${point.scan_id}#contents`)
+
+    const settings = { ...demo.settings, keep_scans: 1, keep_weeks: 0, keep_months: 0 }
+    demo.saveSettings(settings, demo.previewSettings(settings).confirmation)
+    await client.invalidateQueries({ queryKey: ['favorites'] })
+    const history = await cards.findByRole('link', { name: /Overland.*View history \(no map\)/ })
+    expect(history).toHaveAttribute('href', '/directories/1?historyPath=Series%2FOverland#history')
+    expect(history).toHaveTextContent(formatDateTime(point.finished_at))
+    expect(cards.getAllByRole('link', { name: /Overland/ })).toHaveLength(1)
+  })
+
+  test('an empty favorites list stays hidden but a failed request shows a local retry', async () => {
+    for (const item of demo.favorites(90)) demo.unfollow(item.id)
+    server.use(http.get('/api/favorites', () => HttpResponse.json({ code: 'internal_error' }, { status: 500 }), { once: true }))
+    renderWithProviders(overview())
+    const favorites = screen.getByRole('region', { name: 'Favorites' })
+    const alert = await within(favorites).findByRole('alert')
+    expect(alert).toHaveTextContent('Unexpected server error')
+    expect(screen.getByRole('region', { name: 'Volumes' })).toBeVisible()
+    await userEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(favorites).not.toBeInTheDocument())
+  })
+
   test('a shared volume uses the freshest member and its forecast expires on screen', async () => {
     const [media, photos] = demo.list()
     if (!media.capacity) throw new Error('Missing demo reading')

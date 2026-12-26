@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'rea
 import { createPortal } from 'react-dom'
 import { errorMessage } from '../api/client'
 import { useChangeFavorite, useFavorites, useFolderHistory } from '../api/hooks'
-import type { DirectorySummaryOut, FolderChangeOut, FolderHistoryOut, FolderPointOut } from '../api/schema.gen'
+import type { DirectorySummaryOut, FavoriteSummaryOut, FolderChangeOut, FolderHistoryOut, FolderPointOut } from '../api/schema.gen'
 import { useI18n } from '../i18n'
 import { parentPath } from '../lib/blocks'
 import { formatBytes, formatDateTime, formatDelta } from '../lib/format'
@@ -58,6 +58,21 @@ function Sparkline({ values, shrinking }: { values: (number | null)[]; shrinking
   </svg>
 }
 
+export function FavoriteSummary({ item, card = false }: { item: FavoriteSummaryOut; card?: boolean }) {
+  const parent = parentPath(item.path)
+  return <span className={card ? styles.cardSummary : styles.summary}>
+    <span className={styles.identity}>
+      <strong>{nameOf(item.path)}{card && item.latest?.openable && <Icon name="chevron" size={16} />}</strong>
+      <span className="muted">{item.directory_name}{parent && <> › {parent}</>}</span>
+    </span>
+    {item.latest && <Recorded point={item.latest} />}
+    {item.change && <>
+      <Sparkline values={item.sparkline} shrinking={item.change.delta < 0} />
+      <Change change={item.change} />
+    </>}
+  </span>
+}
+
 export function Favorites({ days, current, onHistory }: {
   days: number; current?: number | null; onHistory: SelectHistory
 }) {
@@ -68,23 +83,12 @@ export function Favorites({ days, current, onHistory }: {
     <h3 id="followed-folders">{t('folderHistory.favorites')}</h3>
     <ChartState query={favorites} empty={items.length ? null : t('folderHistory.emptyFavorites')}>
       <ul>
-        {items.map(item => {
-          const parent = parentPath(item.path)
-          return <li key={item.id}>
-            <button type="button" className={styles.favorite} aria-current={item.id === current || undefined}
-              onClick={() => onHistory(item.directory_id, item.path)}>
-              <span className={styles.identity}>
-                <strong>{nameOf(item.path)}</strong>
-                <span className="muted">{item.directory_name}{parent && <> › {parent}</>}</span>
-              </span>
-              {item.latest && <Recorded point={item.latest} />}
-              {item.change && <>
-                <Sparkline values={item.sparkline} shrinking={item.change.delta < 0} />
-                <Change change={item.change} />
-              </>}
-            </button>
-          </li>
-        })}
+        {items.map(item => <li key={item.id}>
+          <button type="button" className={styles.favorite} aria-current={item.id === current || undefined}
+            onClick={() => onHistory(item.directory_id, item.path)}>
+            <FavoriteSummary item={item} />
+          </button>
+        </li>)}
       </ul>
     </ChartState>
   </section>

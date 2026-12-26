@@ -150,10 +150,10 @@ so trusting a network that untrusted clients can use would let them evade it. Se
   resolves the folder inside the selected directory after the usual session check. The rules use
   stored scan results, not filesystem paths supplied to a scanner. Forecasts are calculated
   locally. Without HTTPS, browsers offer no notifications, so nothing is ever sent.
-- **Followed folders** are shared across the installation. SQLite stores the directory ID,
-  relative folder path and one size per scan that recorded it, even after the map expires.
-  Following reads stored results only. Unfollowing removes the favorite and its extra sizes,
-  not the original scans.
+- **Favorites** are shared across the installation and visible on Home and in History.
+  SQLite stores the directory ID, relative folder path and one size per scan that recorded
+  it, even after the map expires. Adding a favorite reads stored results only. Removing it
+  deletes the shortcut and its extra sizes, not the original scans.
 - **Pinned scans** and their names are shared across the installation. A pin keeps a map
   without extending log expiry. Unpinning removes the name and applies the
   [retention policy](configuration.md#scan-retention) to the map.

@@ -17,12 +17,13 @@ import { PinDialog, PinList } from './ScanPins'
 import { Notice } from './ui'
 import styles from './History.module.css'
 
-const RANGES = [30, 90, 365] as const
+export const DEFAULT_HISTORY_DAYS = 90
+const RANGES = [30, DEFAULT_HISTORY_DAYS, 365] as const
 const PAGE_SIZE = 10
 type Range = (typeof RANGES)[number]
 
 export function historyDays(search: URLSearchParams): Range {
-  return RANGES.find(range => String(range) === search.get('days')) ?? 90
+  return RANGES.find(range => String(range) === search.get('days')) ?? DEFAULT_HISTORY_DAYS
 }
 
 function StatusCell({ scan }: { scan: ScanOut }) {
@@ -53,7 +54,7 @@ function RangePicker({ days, onChange }: { days: Range; onChange?: () => void })
       const value = String([...keys][0])
       setSearch(previous => {
         const next = new URLSearchParams(previous)
-        if (value === '90') next.delete('days')
+        if (value === String(DEFAULT_HISTORY_DAYS)) next.delete('days')
         else next.set('days', value)
         return next
       }, { replace: true, preventScrollReset: true })
