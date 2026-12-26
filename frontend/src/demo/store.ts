@@ -709,7 +709,7 @@ export class DemoStore {
     if (!this.folders(id, latest).has(path)) throw new DemoError('path_not_found', 404)
     const now = this.clock()
     const patterns = directory.excludes.map(pattern => new RegExp(
-      `^${pattern.replace(/[.+^${}()|]/g, '\\$&').replace(/\*+/g, '.*').replaceAll('?', '.')}$`, 'su',
+      `^${pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*+/g, '.*').replaceAll('?', '.')}$`, 'su',
     ))
     const excluded = (name: string) => patterns.some(pattern => pattern.test(name))
     if ((path && path.split('/').some(excluded)) || !snapshot(model, now).has(path)) {
