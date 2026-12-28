@@ -1,0 +1,11 @@
+{
+  "kind": "fixed",
+  "en": {
+    "title": "The view controls stay in place as you browse",
+    "body": "Size and Changes stay above the path when you open a folder or go back up. Inspect files stays on the right, with just its icon on small screens."
+  },
+  "es": {
+    "title": "Los controles se mantienen en su sitio al navegar",
+    "body": "Tamaño y Cambios quedan siempre encima de la ruta al entrar en una carpeta o subir de nivel. Inspeccionar ficheros se mantiene a la derecha y en pantallas pequeñas se muestra solo su icono."
+  }
+}

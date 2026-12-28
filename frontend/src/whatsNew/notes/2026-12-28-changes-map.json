@@ -1,0 +1,11 @@
+{
+  "kind": "fixed",
+  "en": {
+    "title": "Changes opens with the treemap again",
+    "body": "Each tile shows how much a folder grew or shrank between scans. Choose Bars to see the largest changes first."
+  },
+  "es": {
+    "title": "Cambios vuelve a mostrar el mapa por defecto",
+    "body": "Cada bloque muestra cuánto ha crecido o disminuido una carpeta entre dos escaneos. Elige Barras para ver primero las carpetas que más han cambiado."
+  }
+}

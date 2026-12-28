@@ -215,10 +215,11 @@ the pin names and calendar settings; an older release can then expire those maps
 
 ## Inspect files
 
-In **Contents**, choose **Inspect files** beside the current folder, on a large map tile or in
-the folder list. The list works even for tiny tiles and folders with no stored subfolders. Use
-the latest completed map, not an earlier scan. In **Changes**, a folder that appears only in
-the older scan is not eligible. After editing a directory, run a new scan first.
+In **Contents**, choose **Inspect files** at the right of the folder path. On small screens,
+look for the file icon with a magnifying glass. The same action is available on large map tiles
+and in the folder list, even for tiny tiles and folders with no stored subfolders. Use the latest
+completed map, not an earlier scan. In **Changes**, a folder that appears only in the older scan
+is not eligible. After editing a directory, run a new scan first.
 
 The list shows **what is there now**, not what was there at scan time. It includes only regular
 files directly in that folder, not the small subfolders grouped with them on the map. It uses

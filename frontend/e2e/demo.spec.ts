@@ -135,11 +135,14 @@ for (const [language, messages] of [['en', en], ['es', es]] as [string, Texts][]
     await nav.getByRole('link', { name: /^Media/ }).click()
     await page.getByRole('radio', { name: messages.treemap.changes }).click()
     await expect(page.getByRole('heading', { name: messages.treemap.biggest })).toBeVisible()
+    const map = page.getByRole('group', { name: fill(messages.treemap.label, 'Media') })
+    await expect(map.getByRole('button', { name: /^Movies / }).getByText('+31 GiB')).toBeVisible()
+    await expectAccessible(page)
+    await page.getByRole('button', { name: messages.treemap.bars, exact: true }).click()
     await expect(page.getByRole('group', { name: messages.treemap.impact })).toBeVisible()
     await expectAccessible(page)
     await page.getByRole('button', { name: messages.treemap.map, exact: true }).click()
-    await expect(page.getByRole('group', { name: /Media/ }).getByRole('button').first()).toBeVisible()
-    await expectAccessible(page)
+    await expect(map).toBeVisible()
 
     await page.getByRole('button', { name: messages.shell.settings }).click()
     const dialog = page.getByRole('dialog', { name: messages.settings.title })
@@ -249,6 +252,30 @@ for (const [language, messages] of [['en', en], ['es', es]] as [string, Texts][]
     await page.getByRole('button', { name: text.back }).click()
     await expect(page.getByRole('region', { name: messages.history.title, exact: true })).toBeFocused()
     await expect(page.getByRole('region', { name: messages.history.forecast.title })).toBeVisible()
+  })
+
+  test(`opening a folder and going back keeps the view controls and inspection in place (${language})`, async ({ page }) => {
+    if (language === 'es') await page.setViewportSize({ width: 390, height: 844 })
+    await page.addInitScript(value => localStorage.setItem('disksprawl_language', value), language)
+    await enter(page, '/directories/1', messages)
+    const header = page.getByRole('navigation', { name: messages.treemap.breadcrumbs })
+    const size = page.getByRole('radio', { name: messages.treemap.size, exact: true })
+    const changes = page.getByRole('radio', { name: messages.treemap.changes, exact: true })
+    const positions = async (path: string) => {
+      const inspect = header.getByRole('button', { name: fill(messages.inspection.openPath, path), exact: true })
+      await expect(inspect).toBeInViewport()
+      return Promise.all([size, changes, inspect].map(button => button.boundingBox()))
+    }
+    const map = page.getByRole('group', { name: fill(messages.treemap.label, 'Media') })
+    const series = map.getByRole('button', { name: /^Series / })
+    await expect(changes).toBeEnabled()
+    await series.scrollIntoViewIfNeeded()
+    const root = await positions('Media')
+    await series.click()
+    await expect(header.getByRole('button', { name: fill(messages.folderHistory.viewPath, 'Series') })).toBeVisible()
+    expect(await positions('Series')).toEqual(root)
+    await header.getByRole('button', { name: messages.treemap.up, exact: true }).click()
+    expect(await positions('Media')).toEqual(root)
   })
 
   test(`live file inspection preserves the map and pages without rereading (${language})`, async ({ page }) => {
@@ -446,12 +473,11 @@ test('"Scan now" shows the progress and then the new data', async ({ page }) => 
   await expect(page.getByRole('main').getByText('Updated a few seconds ago')).toBeVisible()
   await expect(page.getByRole('status').filter({ hasText: /Scan finished/ })).toBeVisible()
   await page.getByRole('button', { name: en.directory.viewChanges }).click()
-  await expect(page.getByRole('group', { name: en.treemap.impact })).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Treemap of Photos' })).toContainText('→')
 })
 
 test('the comparison updates its language in place and locates even a change in the current folder', async ({ page }) => {
   await enter(page, '/directories/1?view=changes')
-  await page.getByRole('button', { name: en.treemap.map, exact: true }).click()
   const map = page.getByRole('group', { name: /Treemap/ })
   await expect(map).toContainText(en.treemap.unchanged)
   await page.getByRole('button', { name: 'Language: English' }).click()

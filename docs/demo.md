@@ -27,7 +27,8 @@ synthetic and the link to the source code stay visible. Reloading still resets t
 is no password. Everything else works as in a real installation:
 
 - browse the four directories and their shared volumes, treemaps (including earlier scans),
-  ranked changes between two kept scans, searchable folder lists and interactive history;
+  searchable folder lists and interactive history;
+- compare two kept scans on the **Changes** map or choose **Bars** to rank folders by change;
 - download the log of each scan, written as a real server writes it;
 - add, edit, reorder and delete directories, choosing folders in a fictional `/data`;
 - change the schedules (the next runs are computed in the browser), engines, threads, pace and

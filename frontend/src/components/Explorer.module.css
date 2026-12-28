@@ -74,7 +74,7 @@
   gap: 8px 12px;
 }
 
-.controls { gap: 8px 20px; }
+.controls { gap: 8px 20px; scroll-margin-block: inherit; }
 .dates { flex: 1 1 auto; }
 .dates:empty { display: none; }
 .toolbar .listToggle { display: none; }
@@ -152,16 +152,23 @@
 
 .breadcrumbs {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px 8px;
+  min-width: 0;
 }
 
-.breadcrumbs ol {
+.breadcrumbs ol,
+.folderDetails {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
+  min-height: 40px;
+}
+
+.folderDetails { flex: auto; }
+
+.breadcrumbs ol {
+  flex-wrap: wrap;
   min-width: 0;
   overflow-wrap: anywhere;
   margin: 0;
@@ -177,32 +184,29 @@
 }
 
 .up { margin-left: auto; }
-.jump { margin-left: auto; font-size: 0.88rem; }
-.up + .jump { margin-left: 16px; }
+.jump { flex: none; margin-left: auto; font-size: 0.88rem; }
+.up + .jump { margin-left: 12px; }
 .breadcrumbs li > svg { flex: none; }
-.breadcrumbs [aria-current='page'] {
-  font-weight: 700;
-  padding: 2px 4px;
-}
-
-.breadcrumbs[data-folder='true'], .breadcrumbs[data-folder='true'] ol { gap: 4px; }
-.breadcrumbs[data-folder='true'] li:last-child {
+.breadcrumbs li:last-child {
   flex-wrap: wrap;
   gap: 4px;
 }
-.breadcrumbs[data-folder='true'] [aria-current='page'] {
+.breadcrumbs [aria-current='page'] {
   /* Wrap the name, not the actions beside it, even with the confirmation on a second line. */
-  flex: 1 1 0;
+  flex: 1 1 7ch;
   min-width: 0;
   max-width: max-content;
+  font-weight: 700;
+  padding: 2px 4px;
   font-size: clamp(1.15rem, 3cqw, 1.5rem);
   letter-spacing: -0.02em;
   line-height: 1.2;
   white-space: pre-wrap;
 }
 
-.historyLink {
+.folderAction {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 6px;
   min-height: 40px;
@@ -214,14 +218,14 @@
   font-weight: 600;
   cursor: pointer;
 }
-.historyLink::before {
+.folderAction::before {
   content: '';
   height: 22px;
   border-left: 1px solid var(--border);
   margin-right: 8px;
 }
-.historyLink:hover { background: var(--surface-2); }
-.share { margin-left: 12px; }
+.folderAction:hover { background: var(--surface-2); }
+.share { margin-left: 8px; min-width: 6em; overflow-wrap: anywhere; }
 
 .crumb {
   border: 0;
@@ -354,6 +358,9 @@
   .compare { display: grid; gap: 3px; }
   .compare select { width: 100%; max-width: none; }
   .week { align-self: end; }
+  .breadcrumbs[data-folder='true'] { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .breadcrumbs[data-folder='true'] .folderDetails { grid-area: 2 / 1 / auto / -1; }
+  .share { margin-left: 4px; }
 }
 
 @container explorer (max-width: 610px) {
@@ -372,8 +379,11 @@
   .tableWrap :is(.rowLink, .rowName) svg { display: none; }
   .rowAction { height: 40px; }
   .biggest li strong { max-width: 12ch; }
-  .historyLink { padding-inline: 4px; }
-  .breadcrumbs .up { padding-inline: 5px; }
+  .breadcrumbs { column-gap: 4px; }
+  .folderAction { padding-inline: 4px; }
+  .folderAction::before, .breadcrumbs > .folderAction span { display: none; }
+  .breadcrumbs > .folderAction { width: 40px; justify-content: center; }
+  .breadcrumbs button.up { padding-inline: 5px; }
   .breadcrumbs .share, .up + .jump { margin-left: 0; font-size: 0.82rem; }
   .rowLink, .crumb { min-height: 40px; }
 }
