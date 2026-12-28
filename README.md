@@ -96,10 +96,10 @@ and exactly which folders grew or shrank between two scans. It only ever reads y
 - **[Inspect files](docs/configuration.md#inspect-files)** on the latest map to see the largest
   20, 50 or 100 files directly in a folder and copy a mounted path. This reads live metadata
   only when you ask. Scans do not keep a file inventory.
-- **Changes** compares two dated scans. The bars rank folders by the size of the change, with
-  decreases in teal and increases in coral. The optional map uses the larger of each folder's two
-  sizes, while percentages in the table always use the final scan. A missing folder is not proof
-  of deletion; read errors or different scan options can affect the comparison.
+- **Changes** opens a treemap comparing two scans. Each tile uses the larger of the folder's two
+  sizes and shows how much it grew (coral) or shrank (teal). Choose **Bars** to rank folders by
+  the size of the change. Percentages in the table always use the final scan. A missing folder is
+  not proof of deletion; read errors or different scan options can affect the comparison.
 - **Volume capacity** of every folder (like `df`), measured every 15 minutes without walking any
   folder, with warning and critical thresholds. Directories on the same volume are recognized.
 - **History** charts of each directory's size and of its volume's use over 30, 90 or 365 days,
@@ -149,7 +149,7 @@ and exactly which folders grew or shrank between two scans. It only ever reads y
 
 | Changes between scans | History |
 | :--: | :--: |
-| <img src="docs/screenshots/changes.png" alt="Changes in Media over a month: diverging bars, net change, final percentages and the biggest changes by path"> | <img src="docs/screenshots/history.png" alt="Media history: measured size and use, estimated dates for the critical threshold and full capacity, and recent scans"> |
+| <img src="docs/screenshots/changes.png" alt="Changes in Media: a treemap showing growth and reductions by folder, net change, final percentages and the biggest changes by path"> | <img src="docs/screenshots/history.png" alt="Media history: measured size and use, estimated dates for the critical threshold and full capacity, and recent scans"> |
 | What grew (coral) and what shrank (teal) since an earlier scan. | Actual readings, the volume forecast and the result of each scan. |
 
 | Scan settings, with their explanations | Adding a directory |

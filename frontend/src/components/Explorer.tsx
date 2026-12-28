@@ -50,12 +50,13 @@ export function Explorer({ summary, scans, ref, onHistory }: {
   const { t, language, locale } = useI18n()
   const compact = useMediaQuery('(max-width: 760px)')
   const theme = useTheme()
-  const [compareMap, setCompareMap] = useState(false)
+  const [compareMap, setCompareMap] = useState(true)
   const [list, setList] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const [filter, setFilter] = useState('')
   const [active, highlight] = useState<string | null>(null)
   const [target, setTarget] = useState<string | null>(null)
+  const controlsRef = useRef<HTMLDivElement>(null)
   const targetRef = useRef<HTMLTableRowElement>(null)
   const id = summary.directory.id
   const [params, setParams] = useSearchParams()
@@ -157,7 +158,7 @@ export function Explorer({ summary, scans, ref, onHistory }: {
     clearLevel()
     go({ path: next })
     ref.current?.focus({ preventScroll: true })
-    ref.current?.scrollIntoView?.({ block: 'start' })
+    controlsRef.current?.scrollIntoView?.({ block: 'nearest' })
   }
 
   function locate(key: string, absent = false) {
@@ -186,7 +187,7 @@ export function Explorer({ summary, scans, ref, onHistory }: {
   const folderActions = canFollow && <>
     <FollowFolder directoryId={id} path={path} favorite={favorite?.id ?? null} iconOnly
       disabled={!favorites.data || Boolean(favorites.error)} />
-    <button type="button" className={styles.historyLink} onClick={() => onHistory(path)}
+    <button type="button" className={styles.folderAction} onClick={() => onHistory(path)}
       aria-label={t('folderHistory.viewPath', { path })} title={t('folderHistory.view')}>
       <Icon name="history" size={20} />{t('history.title')}
     </button>
@@ -209,26 +210,25 @@ export function Explorer({ summary, scans, ref, onHistory }: {
         </li>
       })}
     </ol>
-    {inspectFolder && <button type="button" className={styles.historyLink} onClick={() => inspectFolder(path)}
-      aria-label={t('inspection.openPath', { path: folder })}>
-      <Icon name="inspect" size={19} />{t('inspection.open')}
+    <div className={styles.folderDetails}>
+      {path && total !== null && <span className={`muted small ${styles.share}`}>
+        {formatBytes(total)} {onScreen?.total_bytes ? t('treemap.ofRoot', {
+          share: formatPercent(total / onScreen.total_bytes, undefined, 1), name: summary.directory.name,
+        }) : null}
+      </span>}
+      {path && <button type="button" className={`button quiet small ${styles.up}`} onClick={() => visit(parentPath(path))}>
+        <Icon name="up" size={16} />{t('treemap.up')}
+      </button>}
+      {comparison && side && <a className={styles.jump} href="#biggest-changes">{t('treemap.biggest')}</a>}
+    </div>
+    {inspectFolder && <button type="button" className={styles.folderAction} onClick={() => inspectFolder(path)}
+      aria-label={t('inspection.openPath', { path: folder })} title={t('inspection.open')}>
+      <Icon name="inspect" size={19} /><span>{t('inspection.open')}</span>
     </button>}
-    {path && total !== null && <span className={`muted small ${styles.share}`}>
-      {formatBytes(total)} {onScreen?.total_bytes ? t('treemap.ofRoot', {
-        share: formatPercent(total / onScreen.total_bytes, undefined, 1), name: summary.directory.name,
-      }) : null}
-    </span>}
-    {path && <button type="button" className={`button quiet small ${styles.up}`} onClick={() => visit(parentPath(path))}>
-      <Icon name="up" size={16} />{t('treemap.up')}
-    </button>}
-    {comparison && side && <a className={styles.jump} href="#biggest-changes">{t('treemap.biggest')}</a>}
   </nav>
 
   return <section id="contents" ref={ref} tabIndex={-1} className={`card ${styles.explorer}`} aria-labelledby="explorer-title">
-    {path && breadcrumbs}
-    {canFollow && favorites.error && <Notice error>{errorMessage(favorites.error)} <button type="button"
-      className="button secondary small" onClick={() => void favorites.refetch()}>{t('common.retry')}</button></Notice>}
-    <div className={styles.controls}>
+    <div className={styles.controls} ref={controlsRef}>
       <div className={styles.toolbar}>
         <h2 id="explorer-title">{t('treemap.title')}</h2>
         <ToggleButtonGroup aria-label={t('treemap.viewLabel')} selectionMode="single" disallowEmptySelection
@@ -273,6 +273,9 @@ export function Explorer({ summary, scans, ref, onHistory }: {
           onClick={() => go({ from: week.id })}>{t('treemap.weekEarlier')}</button>}
       </div>
     </div>
+    {breadcrumbs}
+    {canFollow && favorites.error && <Notice error>{errorMessage(favorites.error)} <button type="button"
+      className="button secondary small" onClick={() => void favorites.refetch()}>{t('common.retry')}</button></Notice>}
     {scans.error && <Notice error>{errorMessage(scans.error)} <button type="button" className="button secondary small"
       onClick={() => void scans.refetch()}>{t('common.retry')}</button></Notice>}
     {!changes && canCompare && diff.error && <Notice error>{errorMessage(diff.error)} <button type="button"
@@ -281,7 +284,6 @@ export function Explorer({ summary, scans, ref, onHistory }: {
       <Icon name="history" size={18} />
       <span>{t('treemap.pastScan', { date: formatDateTime(pastScan.finished_at) })}</span>
     </LatestNotice>}
-    {!path && breadcrumbs}
     {comparison && !gone && !comparable(comparison.from_scan, comparison.to_scan)
       && <Notice>{t('treemap.caution')}</Notice>}
     {changes && comparison && !gone && <div className={styles.balance}>
