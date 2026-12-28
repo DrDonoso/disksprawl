@@ -1,5 +1,6 @@
-# Dependency review: fails a pull request that adds a dependency version with a known high or
-# critical vulnerability. Dependabot looks after what is already on main.
+# Dependency review: fails a pull request that adds a dependency version with a known vulnerability,
+# moderate or worse, or with a license that conflicts with the project's. Dependabot looks after what
+# is already on main.
 name: Dependency review
 on:
   pull_request:
@@ -22,5 +23,10 @@ jobs:
     steps:
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
-          fail-on-severity: high
+          # Only what the pull request changes counts: advisories already on main do not fail it.
+          fail-on-severity: moderate
+          # The app is MIT-licensed: a library under one of these licenses would put conditions on
+          # distributing it. The action deprecates this option (its issue 938), so check that it still
+          # exists before a major update.
+          deny-licenses: GPL-2.0, GPL-3.0, AGPL-3.0, LGPL-2.1, LGPL-3.0, SSPL-1.0
           comment-summary-in-pr: on-failure
