@@ -172,6 +172,9 @@ checks the expression as you type and shows its next three runs in server time, 
 browser or phone it is opened on, and chooses which ones it gets. Unlike General, changes here
 apply immediately to this device only: see below.
 
+**⚙ Settings → Appearance** lets you [preview and choose a palette](#language-and-theme) and
+switch between light, dark and automatic mode for this browser.
+
 ## Scan retention
 
 **⚙ Settings → General** sets one policy for the whole installation. DiskSprawl applies it
@@ -496,10 +499,18 @@ Two menus in the top bar, next to **⚙**, also on the sign-in page:
 | Language (globe) | English, Español | English, whatever the browser's language |
 | Theme (sun, moon or screen) | Light, Dark, Automatic (system) | Automatic: light or dark as the operating system or the browser prefers, following it when it changes |
 
-Each browser keeps its own choice (in its local storage, not on the server), and other open tabs
-follow a change. The theme is applied before the page is drawn, so it never flashes in the other
-one; native controls such as scroll bars and lists, the browser's own bar on phones, the treemap
-and the charts follow it.
+**⚙ Settings → Appearance** offers the same mode control and five palettes: **Classic** (the
+default), **Forest**, **Lagoon**, **Plum** and **Terracotta**. The previews show the same example
+folders in the current mode. Choosing a palette updates the interface, charts and **Size** map
+immediately, without changing the mode or starting a scan.
+
+Within a palette, each folder keeps its color across scans and sort orders. **Changes** always
+uses coral for increases, teal for decreases and gray for no change. The figures on the tiles
+show the change even when the colors look similar.
+
+Each browser keeps its own choices in local storage, not on the server. Other open tabs follow
+changes. The palette and mode apply before the page is drawn, including the browser bar on
+phones. If the browser blocks storage, the choice lasts until you reload the page.
 
 ## Set by the image
 

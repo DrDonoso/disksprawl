@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vitest'
 import icon from '../../public/icon.svg?raw'
 import type { DiffOut, TreeOut } from '../api/schema.gen'
-import { changeColor, sizeColor, tileText, type Theme } from './colors'
-import { changeBlocks, changeLines, parentPath, sizeBlocks } from './blocks'
+import { PALETTES, SIZE_COLORS, changeColor, sizeColor, tileText, type Theme } from './colors'
+import { OTHER, changeBlocks, changeLines, parentPath, sizeBlocks } from './blocks'
 
 const GB = 1e9
 const THEMES: Theme[] = ['light', 'dark']
@@ -30,15 +30,15 @@ function contrast(a: string, b: string): number {
 }
 
 describe('treemap colors', () => {
-  test('the main Media folders show distinct logo colors and stay distinct in dark mode', () => {
+  test.each(PALETTES)('the main Media folders stay distinct in both modes of %s', palette => {
     const logo = new DOMParser().parseFromString(icon, 'image/svg+xml')
     const fills = Array.from(logo.querySelectorAll('rect[fill]'), rect => rect.getAttribute('fill'))
     const folders = ['Series', 'Movies', 'Music', 'Kids', 'Concerts']
     for (const theme of THEMES) {
-      const colors = folders.map(path => sizeColor(path, theme))
-      const small = ['#recycle', 'Downloads'].map(path => sizeColor(path, theme))
+      const colors = folders.map(path => sizeColor(path, theme, palette))
+      const small = ['#recycle', 'Downloads'].map(path => sizeColor(path, theme, palette))
       expect(new Set([...colors, ...small]).size).toBe(folders.length + small.length)
-      if (theme === 'light') expect(fills).toEqual(expect.arrayContaining(colors))
+      if (palette === 'classic' && theme === 'light') expect(fills).toEqual(expect.arrayContaining(colors))
     }
   })
 
@@ -50,10 +50,14 @@ describe('treemap colors', () => {
     expect(saturation(changeColor(50 * GB, 100 * GB, 'light'))).toBeGreaterThan(saturation(changeColor(1 * GB, 100 * GB, 'light')))
   })
 
-  test('labels stay readable on every tile in both themes', () => {
+  test('labels stay readable on every size color and across the changes scale', () => {
     for (const theme of THEMES) {
-      for (let index = 0; index < 60; index++) expect(contrast(sizeColor(`Folder/${index}`, theme), tileText(theme))).toBeGreaterThanOrEqual(4.5)
-      for (const delta of [0, -1, 1, -1e9, 1e9, -1e13, 1e13]) {
+      for (const palette of PALETTES) {
+        for (const color of SIZE_COLORS[palette][theme]) {
+          expect(contrast(color, tileText(theme)), `${palette} ${theme} ${color}`).toBeGreaterThanOrEqual(4.5)
+        }
+      }
+      for (const delta of [0, -1, 1, -1e9, 1e9, -2e9, 2e9, -1e13, 1e13]) {
         expect(contrast(changeColor(delta, 1e10, theme), tileText(theme))).toBeGreaterThanOrEqual(4.5)
       }
     }
@@ -70,15 +74,30 @@ describe('treemap blocks', () => {
   }
 
   test('"Size": largest first, «name / size (% of parent)», and the loose files from 0.5 %', () => {
-    const blocks = sizeBlocks(tree, 'light')
+    const blocks = sizeBlocks(tree, 'light', 'classic')
     expect(blocks.filter(block => block.value).map(block => block.name)).toEqual(['a', 'b'])
     expect(blocks.at(-1)?.after).toBe(tree.other_size)
-    const reordered = sizeBlocks({ ...tree, children: [...tree.children].reverse() }, 'light')
-    expect(reordered.map(block => block.color)).toEqual(blocks.map(block => block.color))
     expect(blocks[0].lines).toEqual(['600\u00a0B', '60%'])
     expect(blocks[0].navigable).toBe(true)
-    const withOther = sizeBlocks({ ...tree, other_size: 6 }, 'light')
+    const withOther = sizeBlocks({ ...tree, other_size: 6 }, 'light', 'classic')
     expect(withOther.map(block => block.name)).toContain('Loose files and small folders')
+  })
+
+  test('changing palettes recolors folders, but a new size ranking does not, and loose files stay neutral', () => {
+    const larger = { ...tree, size: 1600, children: [tree.children[1], { ...tree.children[0], size: 996 }] }
+    for (const theme of THEMES) {
+      const maps = PALETTES.map(palette => {
+        const blocks = sizeBlocks(tree, theme, palette)
+        const ranked = sizeBlocks(larger, theme, palette)
+        expect(ranked[0].color).toBe(blocks[1].color)
+        expect(ranked[1].color).toBe(blocks[0].color)
+        return blocks
+      })
+      expect(new Set(maps.map(blocks => blocks[0].color)).size).toBe(PALETTES.length)
+      const neutral = maps.map(blocks => blocks.find(item => item.key === OTHER)!.color)
+      expect(new Set(neutral).size).toBe(1)
+      expect(contrast(neutral[0], tileText(theme))).toBeGreaterThanOrEqual(4.5)
+    }
   })
 
   test('"Changes": every folder of either scan, sized by max(before, after)', () => {

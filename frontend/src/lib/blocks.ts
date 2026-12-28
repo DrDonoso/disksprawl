@@ -1,6 +1,6 @@
 import type { DiffOut, ScanOut, TreeOut } from '../api/schema.gen'
 import { t } from '../i18n'
-import { OTHER_SHARE, changeColor, sizeColor, type Theme } from './colors'
+import { OTHER_SHARE, changeColor, sizeColor, type Palette, type Theme } from './colors'
 import { formatBytes, formatDelta, formatPercent } from './format'
 
 /** One row and its matching tile. `value` is the area, not the final size. */
@@ -20,7 +20,7 @@ export interface Block {
 export const OTHER = '\0other'
 
 /** "Size" view: each folder by its size, colored by path; label «name / size (% of parent)». */
-export function sizeBlocks(tree: TreeOut, theme: Theme, diff?: DiffOut): Block[] {
+export function sizeBlocks(tree: TreeOut, theme: Theme, palette: Palette, diff?: DiffOut): Block[] {
   const parent = tree.size || 1
   const previous = new Map(diff?.children.map(child => [child.path, child.before]))
   const blocks: Block[] = tree.children.map(child => {
@@ -32,7 +32,7 @@ export function sizeBlocks(tree: TreeOut, theme: Theme, diff?: DiffOut): Block[]
       value: child.size,
       before: previous.get(child.path),
       after: child.size,
-      color: sizeColor(child.path, theme),
+      color: sizeColor(child.path, theme, palette),
       lines: [formatBytes(child.size), share],
       title: `${child.name} — ${formatBytes(child.size)} (${share})`,
       navigable: child.has_children,

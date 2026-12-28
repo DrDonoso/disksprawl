@@ -1,12 +1,14 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import type { DemoStore } from '../demo/store'
+import { AppearanceSettings } from './AppearanceSettings'
 import { DirectoryForm } from './DirectoryForm'
 import { GeneralSettings } from './GeneralSettings'
 import { GrowthRules } from './GrowthRules'
 import { Login } from './Login'
+import { Preferences } from './Preferences'
 import { Shell } from './Shell'
 import { renderWithProviders, resetApi, server } from '../test/render'
 
@@ -225,6 +227,42 @@ describe('the directory menu', () => {
     renderWithProviders(<Shell />)
     expect(await screen.findByText('No directories yet.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Add a directory' })).toBeInTheDocument()
+  })
+})
+
+describe('appearance settings', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  test('the keyboard selects a palette and both mode controls stay in sync', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<><Preferences /><AppearanceSettings /></>)
+    const palettes = within(screen.getByRole('radiogroup', { name: 'Color palette' }))
+    const classic = palettes.getByRole('radio', { name: 'Classic' })
+    expect(classic).toBeChecked()
+    await user.click(classic)
+    await user.keyboard('{ArrowRight}')
+    expect(palettes.getByRole('radio', { name: 'Forest' })).toBeChecked()
+    expect(localStorage.getItem('disksprawl_palette')).toBe('forest')
+    await user.click(screen.getByRole('radio', { name: 'Dark' }))
+    await user.click(screen.getByRole('button', { name: 'Theme: Dark' }))
+    await user.click(screen.getByRole('menuitemradio', { name: 'Automatic (system)' }))
+    expect(screen.getByRole('radio', { name: 'Automatic (system)' })).toBeChecked()
+    expect(document.documentElement.dataset).toMatchObject({ palette: 'forest', theme: 'light' })
+  })
+
+  test('a failed write leaves the palette active and warns until that preference is saved', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<AppearanceSettings />)
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => { throw new DOMException('Full', 'QuotaExceededError') })
+    await user.click(screen.getByRole('radio', { name: 'Lagoon' }))
+    expect(document.documentElement.dataset.palette).toBe('lagoon')
+    expect(screen.getByRole('alert')).toHaveTextContent('could not save')
+    await user.click(screen.getByRole('radio', { name: 'Dark' }))
+    expect(screen.getByRole('alert')).toBeVisible()
+    await user.click(screen.getByRole('radio', { name: 'Plum' }))
+    expect(localStorage.getItem('disksprawl_palette')).toBe('plum')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })
 

@@ -153,6 +153,9 @@ for (const [language, messages] of [['en', en], ['es', es]] as [string, Texts][]
     await expectAccessible(page)
     await dialog.getByRole('tab', { name: messages.settings.tabs.general }).click()
     await expectAccessible(page)
+    await dialog.getByRole('tab', { name: messages.settings.tabs.appearance }).click()
+    await expect(dialog.getByRole('radio', { name: messages.appearance.palettes.classic })).toBeChecked()
+    await expectAccessible(page)
     // Rules can be edited locally, but the demo never offers device registration.
     await dialog.getByRole('tab', { name: messages.settings.tabs.notifications }).click()
     await expect(dialog).toContainText(messages.notifications.unavailable.demo)
@@ -499,6 +502,8 @@ test('the add form keeps edits across tabs, asks before discarding and can queue
   const dialog = page.getByRole('dialog', { name: en.settings.title })
   await dialog.getByRole('group', { name: en.picker.label }).getByRole('button', { name: 'downloads' }).click()
   await dialog.getByRole('button', { name: 'Use /data/downloads' }).click()
+  await dialog.getByRole('tab', { name: en.settings.tabs.appearance }).click()
+  await dialog.getByText(en.appearance.palettes.plum, { exact: true }).click()
   await dialog.getByRole('tab', { name: en.settings.tabs.general }).click()
   await dialog.getByRole('tab', { name: en.settings.tabs.directories }).click()
   await expect(dialog.getByLabel(en.form.name, { exact: true })).toHaveValue('downloads')
@@ -660,6 +665,53 @@ test('on a phone the menu covers the page and closes after choosing', async ({ p
   await expectAccessible(page)
   await page.getByRole('menuitemradio', { name: en.shell.themes.dark }).click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+})
+
+test('the five palette previews match the open Size map in light and dark mode', async ({ page }) => {
+  await enter(page, '/directories/1')
+  const dialog = page.getByRole('dialog', { name: en.settings.title })
+  const map = page.getByRole('group', { name: 'Treemap of Media' })
+  const series = map.getByRole('button', { name: /^Series / })
+  for (const mode of ['light', 'dark'] as const) {
+    if (mode === 'dark') await page.setViewportSize({ width: 390, height: 844 })
+    await page.emulateMedia({ colorScheme: mode })
+    const fills = new Set<string>()
+    const backgrounds = new Set<string>()
+    for (const [id, name] of Object.entries(en.appearance.palettes)) {
+      await page.getByRole('button', { name: en.shell.settings }).click()
+      await dialog.getByRole('tab', { name: en.settings.tabs.appearance }).click()
+      const option = dialog.locator('label').filter({ has: page.getByRole('radio', { name }) })
+      await option.click()
+      await expect(page.locator('html')).toHaveAttribute('data-palette', id)
+      expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+      const fill = await option.locator('rect').first().evaluate(el => getComputedStyle(el).fill)
+      const background = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim())
+      await expect(page.locator(`meta[name="theme-color"][data-theme="${mode}"]`)).toHaveAttribute('content', background)
+      await dialog.getByRole('button', { name: en.common.close }).click()
+      await expect(series).toHaveCSS('background-color', fill)
+      fills.add(fill)
+      backgrounds.add(background)
+    }
+    expect(fills.size).toBe(5)
+    expect(backgrounds.size).toBe(5)
+    await expectAccessible(page)
+  }
+})
+
+test('a different palette keeps the comparison and its change colors', async ({ page }) => {
+  await enter(page, '/directories/1?view=changes')
+  const map = page.getByRole('group', { name: 'Treemap of Media' })
+  const movie = map.getByRole('button', { name: /^Movies / })
+  const color = await movie.evaluate(el => getComputedStyle(el).backgroundColor)
+  const comparison = page.url()
+  await page.getByRole('button', { name: en.shell.settings }).click()
+  const dialog = page.getByRole('dialog', { name: en.settings.title })
+  await dialog.getByRole('tab', { name: en.settings.tabs.appearance }).click()
+  await dialog.getByText(en.appearance.palettes.lagoon, { exact: true }).click()
+  await dialog.getByRole('button', { name: en.common.close }).click()
+  await expect(page).toHaveURL(comparison)
+  await expect(page.locator('html')).toHaveAttribute('data-palette', 'lagoon')
+  await expect(movie).toHaveCSS('background-color', color)
 })
 
 test.describe('in a Spanish browser', () => {

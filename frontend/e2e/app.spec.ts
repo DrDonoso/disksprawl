@@ -185,6 +185,13 @@ test.describe('in a Spanish browser', () => {
     await page.getByRole('button', { name: 'Tema: Automático (sistema)' }).click()
     await page.getByRole('menuitemradio', { name: 'Oscuro' }).click()
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+    await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(20, 23, 28)')
+    await page.getByRole('button', { name: 'Ajustes' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Ajustes' })
+    await dialog.getByRole('tab', { name: 'Apariencia' }).click()
+    await dialog.getByText('Bosque', { exact: true }).click()
+    await expect(dialog.getByRole('radio', { name: 'Bosque' })).toBeChecked()
+    await dialog.getByRole('button', { name: 'Cerrar' }).click()
     await expectAccessible(page)
 
     await page.reload()
@@ -195,11 +202,12 @@ test.describe('in a Spanish browser', () => {
     await page.route(/\/assets\/index-[\w-]+\.js$/, route => route.abort())
     await page.reload()
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+    await expect(page.locator('html')).toHaveAttribute('data-palette', 'forest')
     expect(await page.evaluate(() => ({
       background: getComputedStyle(document.body).backgroundColor,
       scheme: getComputedStyle(document.documentElement).colorScheme,
       browserColor: document.querySelector('meta[name="theme-color"][data-theme="dark"]')?.getAttribute('media'),
-    }))).toEqual({ background: 'rgb(20, 23, 28)', scheme: 'dark', browserColor: 'all' })
+    }))).toEqual({ background: 'rgb(16, 27, 21)', scheme: 'dark', browserColor: 'all' })
     await expect(page.getByRole('button', { name: 'Ajustes' })).toHaveCount(0)
   })
 })

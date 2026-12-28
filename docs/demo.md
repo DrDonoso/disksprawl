@@ -28,6 +28,8 @@ is no password. Everything else works as in a real installation:
 
 - browse the four directories and their shared volumes, treemaps (including earlier scans),
   searchable folder lists and interactive history;
+- try the five palettes in **Settings → Appearance** in light or dark mode. Unlike the sample
+  data, the browser's appearance preferences survive a reload;
 - compare two kept scans on the **Changes** map or choose **Bars** to rank folders by change;
 - download the log of each scan, written as a real server writes it;
 - add, edit, reorder and delete directories, choosing folders in a fictional `/data`;

@@ -9,7 +9,7 @@ import { useMediaQuery } from '../lib/hooks'
 import { WhatsNew } from '../whatsNew/WhatsNew'
 import { Icon } from './Icon'
 import { Preferences } from './Preferences'
-import { SettingsDialog, type SettingsTarget } from './SettingsDialog'
+import { isSettingsTab, SettingsDialog, type SettingsTarget } from './SettingsDialog'
 import { Sidebar } from './Sidebar'
 import styles from './Shell.module.css'
 
@@ -30,11 +30,11 @@ function storedHidden(): boolean {
   }
 }
 
-/** `?settings=directories|general|notifications|new|<id>` opens the settings dialog (links and back button work). */
+/** `?settings=<tab>|new|<id>` opens the settings dialog (links and back button work). */
 export function useSettingsTarget(): [SettingsTarget | null, (target: SettingsTarget | null) => void] {
   const [params, setParams] = useSearchParams()
   const raw = params.get('settings')
-  const target: SettingsTarget | null = raw === 'directories' || raw === 'general' || raw === 'notifications' || raw === 'new'
+  const target: SettingsTarget | null = isSettingsTab(raw) || raw === 'new'
     ? raw
     : raw && /^\d+$/.test(raw) ? Number(raw) : null
   const open = (next: SettingsTarget | null) => setParams(previous => {

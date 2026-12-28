@@ -5,19 +5,26 @@
  * It does what applyTheme() in src/lib/theme.ts does, which a unit test checks.
  */
 ;(() => {
-  let preference = null
-  try {
-    preference = localStorage.getItem('disksprawl_theme')
-  } catch {
-    // Storage may be blocked: the system's theme, then.
+  function stored(key) {
+    try {
+      return localStorage.getItem(key)
+    } catch {
+      return null
+    }
   }
+  let preference = stored('disksprawl_theme')
+  let palette = stored('disksprawl_palette')
   if (preference !== 'light' && preference !== 'dark') preference = 'auto'
+  if (!['forest', 'lagoon', 'plum', 'terracotta'].includes(palette)) palette = 'classic'
   const dark = Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)
   const theme = preference === 'auto' ? (dark ? 'dark' : 'light') : preference
   document.documentElement.dataset.theme = theme
+  document.documentElement.dataset.palette = palette
   const scheme = document.querySelector('meta[name="color-scheme"]')
   if (scheme) scheme.setAttribute('content', theme)
   for (const meta of document.querySelectorAll('meta[name="theme-color"][data-theme]')) {
+    const color = meta.dataset[palette]
+    if (color) meta.content = color
     meta.setAttribute('media', preference === 'auto'
       ? `(prefers-color-scheme: ${meta.dataset.theme})`
       : meta.dataset.theme === theme ? 'all' : 'not all')
