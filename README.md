@@ -90,7 +90,7 @@ and exactly which folders grew or shrank between two scans. It only ever reads y
   separately. Nested directories are never added together.
 - **"Updated 3 hours ago"** on every directory, and a clear notice when the last scan failed, with
   the data of the last successful one still shown.
-- A navigable **treemap** with stable folder colors drawn from the DiskSprawl logo, breadcrumbs
+- A navigable **treemap** with stable folder colors (the DiskSprawl logo colors by default), breadcrumbs
   and a searchable, sortable table at each level. Choose a scan to see the folders as they were
   then. On a phone, switch between the map and the list without losing your place.
 - **[Inspect files](docs/configuration.md#inspect-files)** on the latest map to see the largest
@@ -138,8 +138,8 @@ and exactly which folders grew or shrank between two scans. It only ever reads y
 - An optional single password, signed HttpOnly cookies, throttled sign-in, cross-site request
   forgery and DNS rebinding protection, and a strict Content Security Policy. See the
   [security model](docs/security-model.md).
-- English (the default) and Spanish, and a light, dark or automatic theme that follows the
-  system: both are chosen from the top bar and kept in each browser.
+- English (the default) and Spanish, and **five color palettes** for the interface and size map.
+  Each works in light, dark or automatic mode (follow the system). Each browser keeps its own choices.
 
 ## Screenshots
 
@@ -287,8 +287,8 @@ scans keep their folders (the latest 30 per directory by default), the smallest 
 thresholds (80 % and 90 %) and how many days the scans' logs are kept (30) are set in the
 interface, under **⚙ Settings**, and so are the notifications of each device
 (**⚙ Settings → Notifications**; see [notifications](docs/configuration.md#notifications) for what
-they need). The language and the theme are chosen in the top bar, next to **⚙**, and each browser
-keeps its own.
+they need). Preview the palettes in **[⚙ Settings → Appearance](docs/configuration.md#language-and-theme)**.
+The top bar, next to **⚙**, has the language menu and a shortcut to the light, dark or automatic mode.
 
 ## Scan engines
 

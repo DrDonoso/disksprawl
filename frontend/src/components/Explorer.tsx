@@ -8,7 +8,7 @@ import { useI18n } from '../i18n'
 import { changeBlocks, comparable, OTHER, parentPath, sizeBlocks, weekEarlier, type Block } from '../lib/blocks'
 import { formatBytes, formatDateTime, formatPercent } from '../lib/format'
 import { useMediaQuery } from '../lib/hooks'
-import { useTheme } from '../lib/theme'
+import { useAppearance } from '../lib/theme'
 import { FileInspectionDialog } from './FileInspectionDialog'
 import { FollowFolder } from './FolderHistory'
 import { historyDays } from './History'
@@ -49,7 +49,7 @@ export function Explorer({ summary, scans, ref, onHistory }: {
 }) {
   const { t, language, locale } = useI18n()
   const compact = useMediaQuery('(max-width: 760px)')
-  const theme = useTheme()
+  const { theme, palette } = useAppearance()
   const [compareMap, setCompareMap] = useState(true)
   const [list, setList] = useState(false)
   const [expanded, setExpanded] = useState(false)
@@ -110,8 +110,8 @@ export function Explorer({ summary, scans, ref, onHistory }: {
   const favorite = favorites.data?.items.find(item => item.directory_id === id && item.path === path)
   const items = useMemo(() => {
     if (changes) return comparison ? changeBlocks(comparison, theme) : []
-    return level ? sizeBlocks(level, theme, comparison) : []
-  }, [changes, level, comparison, theme, language])
+    return level ? sizeBlocks(level, theme, palette, comparison) : []
+  }, [changes, level, comparison, theme, palette, language])
   const segments = path ? path.split('/') : []
   const code = current.error instanceof ApiError ? current.error.code : null
   // The chosen scan no longer exists or no longer keeps its folders (an old link, or pruned since):

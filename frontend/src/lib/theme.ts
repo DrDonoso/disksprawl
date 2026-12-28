@@ -1,87 +1,113 @@
 import { useSyncExternalStore } from 'react'
-import type { Theme } from './colors'
-
-export type { Theme } from './colors'
+import { PALETTES, type Palette, type Theme } from './colors'
 
 /** The theme setting: light, dark, or `auto` (the system's, followed live). */
 export type ThemePreference = Theme | 'auto'
 
 export const THEME_PREFERENCES: readonly ThemePreference[] = ['light', 'dark', 'auto']
 export const THEME_STORAGE_KEY = 'disksprawl_theme'
+export const PALETTE_STORAGE_KEY = 'disksprawl_palette'
 const DARK = '(prefers-color-scheme: dark)'
 
-function isTheme(value: unknown): value is Theme {
-  return value === 'light' || value === 'dark'
+export function isThemePreference(value: unknown): value is ThemePreference {
+  return THEME_PREFERENCES.some(id => id === value)
 }
 
-/** The setting stored in this browser: `auto` when there is none. */
-export function storedThemePreference(): ThemePreference {
+export function isPalette(value: unknown): value is Palette {
+  return PALETTES.some(id => id === value)
+}
+
+function stored(key: string): string | null {
   try {
-    const value = localStorage.getItem(THEME_STORAGE_KEY)
-    return isTheme(value) ? value : 'auto'
+    return localStorage.getItem(key)
   } catch {
-    return 'auto'
+    return null
   }
 }
+
+export function storedThemePreference(): ThemePreference {
+  const value = stored(THEME_STORAGE_KEY)
+  return isThemePreference(value) ? value : 'auto'
+}
+
+function storedPalette(): Palette {
+  const value = stored(PALETTE_STORAGE_KEY)
+  return isPalette(value) ? value : 'classic'
+}
+
+function storedPreferences() {
+  return { preference: storedThemePreference(), palette: storedPalette(), themeSaved: true, paletteSaved: true }
+}
+
+type Preferences = ReturnType<typeof storedPreferences>
 
 function systemTheme(): Theme {
   return typeof window !== 'undefined' && window.matchMedia?.(DARK).matches ? 'dark' : 'light'
 }
 
 /**
- * Shows a setting on the page: `data-theme` on <html> picks the colors (src/styles/tokens.css) and
- * the color scheme of native controls, and the meta tags tell the browser its own colors.
+ * The attributes pick the colors (src/styles/tokens.css) and the color scheme of native controls.
+ * The meta tags also carry the background colors, available before the stylesheets load.
  * src/lib/theme-boot.js does the same before the first paint; a unit test keeps them in step.
  */
-export function applyTheme(preference: ThemePreference): Theme {
+function applyTheme(settings: Preferences) {
+  const { preference, palette } = settings
   const theme = preference === 'auto' ? systemTheme() : preference
   document.documentElement.dataset.theme = theme
+  document.documentElement.dataset.palette = palette
   document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', theme)
   for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"][data-theme]')) {
+    const color = meta.dataset[palette]
+    if (color) meta.content = color
     meta.setAttribute('media', preference === 'auto'
       ? `(prefers-color-scheme: ${meta.dataset.theme})`
       : meta.dataset.theme === theme ? 'all' : 'not all')
   }
-  return theme
+  return { ...settings, theme }
 }
 
-let state: { preference: ThemePreference; theme: Theme } = (() => {
-  const preference = storedThemePreference()
-  return { preference, theme: applyTheme(preference) }
-})()
+let state = applyTheme(storedPreferences())
 const listeners = new Set<() => void>()
 
-function update(preference: ThemePreference) {
-  const theme = applyTheme(preference)
-  if (preference === state.preference && theme === state.theme) return
-  state = { preference, theme }
+function update(changes: Partial<Preferences>) {
+  state = applyTheme({ ...state, ...changes })
   for (const listener of listeners) listener()
 }
 
 if (typeof window !== 'undefined') {
   // `auto` follows the system as it changes, and every tab follows a change made in another one.
   window.matchMedia?.(DARK).addEventListener?.('change', () => {
-    if (state.preference === 'auto') update('auto')
+    if (state.preference === 'auto') update({})
   })
   window.addEventListener('storage', event => {
-    if (event.key === THEME_STORAGE_KEY || event.key === null) update(storedThemePreference())
+    if (event.key === THEME_STORAGE_KEY) update({ preference: storedThemePreference(), themeSaved: true })
+    if (event.key === PALETTE_STORAGE_KEY) update({ palette: storedPalette(), paletteSaved: true })
+    if (event.key === null) resetTheme()
   })
 }
 
-/** Stores the setting in this browser and applies it. */
-export function setThemePreference(preference: ThemePreference) {
+function save(key: string, value: string | null): boolean {
   try {
-    if (preference === 'auto') localStorage.removeItem(THEME_STORAGE_KEY)
-    else localStorage.setItem(THEME_STORAGE_KEY, preference)
+    if (value === null) localStorage.removeItem(key)
+    else localStorage.setItem(key, value)
+    return true
   } catch {
-    console.warn('The theme preference could not be stored.')
+    console.warn('The appearance preference could not be stored.')
+    return false
   }
-  update(preference)
 }
 
-/** Reads the stored setting again (tests call it before each test). */
+export function setThemePreference(preference: ThemePreference) {
+  update({ preference, themeSaved: save(THEME_STORAGE_KEY, preference === 'auto' ? null : preference) })
+}
+
+export function setPalette(palette: Palette) {
+  update({ palette, paletteSaved: save(PALETTE_STORAGE_KEY, palette === 'classic' ? null : palette) })
+}
+
+/** Reads both settings again, including when another tab clears storage. */
 export function resetTheme(): ThemePreference {
-  update(storedThemePreference())
+  update(storedPreferences())
   return state.preference
 }
 
@@ -90,12 +116,7 @@ function subscribe(listener: () => void): () => void {
   return () => { listeners.delete(listener) }
 }
 
-/** The theme setting of this browser; re-renders when it changes. */
-export function useThemePreference(): ThemePreference {
-  return useSyncExternalStore(subscribe, () => state.preference, () => 'auto')
-}
-
-/** The theme shown, light or dark (the system's under `auto`); re-renders when it changes. */
-export function useTheme(): Theme {
-  return useSyncExternalStore(subscribe, () => state.theme, () => 'light')
+/** The chosen palette, mode and the resolved light or dark theme under `auto`. */
+export function useAppearance() {
+  return useSyncExternalStore(subscribe, () => state)
 }

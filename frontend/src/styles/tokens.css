@@ -1,6 +1,6 @@
 /*
- * Design tokens: light, or dark under <html data-theme="dark">. src/lib/theme-boot.js sets the
- * attribute before the first paint, from the theme chosen in this browser or the system's.
+ * Classic is the default. src/lib/theme-boot.js sets data-theme and data-palette on <html>
+ * before the first paint. Status and change colors have the same meaning in every palette.
  */
 :root {
   color-scheme: light;
@@ -75,4 +75,123 @@
   --chart-area: rgba(122, 162, 255, 0.16);
   --chart-volume: #f0c050;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+
+:root[data-palette]:not([data-palette='classic']) {
+  --focus: var(--primary);
+  --chart-line: var(--primary);
+  --chart-area: color-mix(in srgb, var(--chart-line) 14%, transparent);
+  --track: color-mix(in srgb, var(--surface), var(--border));
+}
+
+:root[data-palette='forest'] {
+  --bg: #f2f7f2;
+  --surface-2: #ebf4eb;
+  --border: #cddfd1;
+  --control: #6b8575;
+  --selected: #daf0df;
+  --text: #172f24;
+  --text-muted: #496454;
+  --primary: #116440;
+  --primary-hover: #0b5033;
+  --chart-volume: #875715;
+}
+
+:root[data-palette='forest'][data-theme='dark'] {
+  --bg: #101b15;
+  --surface: #182920;
+  --surface-2: #23382a;
+  --border: #354f3f;
+  --control: #819e8d;
+  --selected: #234531;
+  --text: #ecf8ee;
+  --text-muted: #b0cabb;
+  --primary: #8ce0a9;
+  --primary-hover: #aaf0c2;
+  --primary-contrast: #102719;
+  --chart-volume: #efc37a;
+}
+
+:root[data-palette='lagoon'] {
+  --bg: #eff7f9;
+  --surface-2: #e5f3f6;
+  --border: #c5dfe6;
+  --control: #62838e;
+  --selected: #d1eff3;
+  --text: #103142;
+  --text-muted: #425f6e;
+  --primary: #006579;
+  --primary-hover: #004d60;
+  --chart-volume: #6948a6;
+}
+
+:root[data-palette='lagoon'][data-theme='dark'] {
+  --bg: #0a1a22;
+  --surface: #102933;
+  --surface-2: #1a3742;
+  --border: #2c4d5b;
+  --control: #729eac;
+  --selected: #154351;
+  --text: #e6f9ff;
+  --text-muted: #abcbd6;
+  --primary: #6bdeec;
+  --primary-hover: #9beaf4;
+  --primary-contrast: #0a212a;
+  --chart-volume: #cbb0ff;
+}
+
+:root[data-palette='plum'] {
+  --bg: #f7f4fa;
+  --surface-2: #f3edf9;
+  --border: #dfd5ec;
+  --control: #887898;
+  --selected: #efe3fc;
+  --text: #30213f;
+  --text-muted: #625472;
+  --primary: #7739a3;
+  --primary-hover: #5d2784;
+  --chart-volume: #11676b;
+}
+
+:root[data-palette='plum'][data-theme='dark'] {
+  --bg: #1c1525;
+  --surface: #291e36;
+  --surface-2: #392b48;
+  --border: #523e64;
+  --control: #a88dbc;
+  --selected: #48325e;
+  --text: #faf0ff;
+  --text-muted: #d2bfdf;
+  --primary: #d7aeff;
+  --primary-hover: #e6ccff;
+  --primary-contrast: #281334;
+  --chart-volume: #78daca;
+}
+
+:root[data-palette='terracotta'] {
+  --bg: #fbf5ef;
+  --surface-2: #f8eee5;
+  --border: #ebd8c8;
+  --control: #947865;
+  --selected: #ffe5d1;
+  --text: #40291f;
+  --text-muted: #705749;
+  --primary: #a03e1b;
+  --primary-hover: #803114;
+  --chart-volume: #1c6271;
+}
+
+:root[data-palette='terracotta'][data-theme='dark'] {
+  --bg: #201713;
+  --surface: #30211c;
+  --surface-2: #402d25;
+  --border: #5d4135;
+  --control: #b19482;
+  --selected: #563323;
+  --text: #fff4eb;
+  --text-muted: #d6bfaf;
+  --primary: #ffb18c;
+  --primary-hover: #ffccb2;
+  --primary-contrast: #30190f;
+  --chart-volume: #7bd2df;
 }

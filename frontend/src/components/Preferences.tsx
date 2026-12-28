@@ -1,12 +1,12 @@
 import { Button, Menu, MenuItem, MenuTrigger, Popover } from 'react-aria-components'
 import { LANGUAGES, setLanguage, useI18n, type Language } from '../i18n'
-import { THEME_PREFERENCES, setThemePreference, useThemePreference, type ThemePreference } from '../lib/theme'
+import { THEME_PREFERENCES, setThemePreference, useAppearance, type ThemePreference } from '../lib/theme'
 import { Icon, type IconName } from './Icon'
 import styles from './Preferences.module.css'
 
 /** Each language by its own name. */
 const LANGUAGE_NAMES: Readonly<Record<Language, string>> = { en: 'English', es: 'Español' }
-const THEME_ICONS: Readonly<Record<ThemePreference, IconName>> = { light: 'sun', dark: 'moon', auto: 'monitor' }
+export const THEME_ICONS: Readonly<Record<ThemePreference, IconName>> = { light: 'sun', dark: 'moon', auto: 'monitor' }
 
 interface Option<K extends string> {
   id: K
@@ -47,7 +47,7 @@ function OptionsMenu<K extends string>({ label, icon, options, value, onChange }
 /** The language and theme menus of the top bar; both are kept in this browser. */
 export function Preferences() {
   const { t, language } = useI18n()
-  const theme = useThemePreference()
+  const { preference: theme } = useAppearance()
   return <>
     <OptionsMenu label={t('shell.language', { language: LANGUAGE_NAMES[language] })} icon="globe"
       options={LANGUAGES.map(id => ({ id, label: LANGUAGE_NAMES[id], lang: id }))}

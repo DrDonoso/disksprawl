@@ -4,7 +4,7 @@ import type { Block } from '../lib/blocks'
 import { useElementSize } from '../lib/hooks'
 import { squarify } from '../lib/squarify'
 import { tileText } from '../lib/colors'
-import { useTheme } from '../lib/theme'
+import { useAppearance } from '../lib/theme'
 import { Icon } from './Icon'
 import styles from './Treemap.module.css'
 
@@ -24,7 +24,7 @@ export function Treemap({ items, label, empty, changes, active, highlight, open,
   inspect?: (path: string) => void
 }) {
   const [ref, size] = useElementSize<HTMLDivElement>()
-  const theme = useTheme()
+  const { theme } = useAppearance()
   const { t } = useI18n()
   const tiles = useMemo(
     () => squarify(items.map(item => ({ item, value: item.value })), 0, 0, size.width, size.height),

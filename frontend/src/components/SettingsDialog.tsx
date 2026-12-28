@@ -5,6 +5,7 @@ import { errorMessage } from '../api/client'
 import { useDirectories, useOrderDirectories, useScanNow } from '../api/hooks'
 import { useI18n } from '../i18n'
 import { scheduleText } from '../lib/schedule'
+import { AppearanceSettings } from './AppearanceSettings'
 import { DirectoryForm } from './DirectoryForm'
 import { GeneralSettings } from './GeneralSettings'
 import { GrowthRules } from './GrowthRules'
@@ -13,11 +14,15 @@ import { NotificationSettings } from './NotificationSettings'
 import { Notice } from './ui'
 import styles from './SettingsDialog.module.css'
 
-/** What the settings dialog shows: a tab, the form of a new directory, or of an existing one. */
-export type SettingsTarget = 'directories' | 'general' | 'notifications' | 'new' | number
-
-const TABS = ['directories', 'general', 'notifications'] as const
+const TABS = ['directories', 'general', 'notifications', 'appearance'] as const
 type TabKey = (typeof TABS)[number]
+
+/** What the settings dialog shows: a tab, the form of a new directory, or of an existing one. */
+export type SettingsTarget = TabKey | 'new' | number
+
+export function isSettingsTab(value: unknown): value is TabKey {
+  return TABS.some(tab => tab === value)
+}
 
 function DirectoryList({ onNavigate }: { onNavigate: (target: SettingsTarget) => void }) {
   const { t } = useI18n()
@@ -70,8 +75,7 @@ function DirectoryList({ onNavigate }: { onNavigate: (target: SettingsTarget) =>
   </div>
 }
 
-/** ⚙ Settings: the directories and their scan options, the general settings, and the notifications
- * of this device. */
+/** ⚙ Settings: directories, general settings, notifications and browser appearance. */
 export function SettingsDialog({ target, onNavigate, onClose }: {
   target: SettingsTarget
   onNavigate: (target: SettingsTarget) => void
@@ -79,7 +83,7 @@ export function SettingsDialog({ target, onNavigate, onClose }: {
 }) {
   const { t } = useI18n()
   const navigate = useNavigate()
-  const tab: TabKey = target === 'general' || target === 'notifications' ? target : 'directories'
+  const tab = isSettingsTab(target) ? target : 'directories'
   const [lastDirectory, setLastDirectory] = useState<SettingsTarget>('directories')
   const directory = tab === 'directories' ? target : lastDirectory
   const dirty = useRef({ directory: false, general: false })
@@ -99,7 +103,8 @@ export function SettingsDialog({ target, onNavigate, onClose }: {
   const blocker = useBlocker(({ nextLocation }) => {
     const next = new URLSearchParams(nextLocation.search).get('settings')
     if (!next) return dirty.current.general || dirty.current.directory || ruleDirty
-    return dirty.current.directory && next !== String(directory) && next !== 'general' && next !== 'notifications'
+    if (isSettingsTab(next) && next !== 'directories') return false
+    return dirty.current.directory && next !== String(directory)
   })
   useBeforeUnload(event => {
     if (dirty.current.directory || dirty.current.general || ruleDirty) event.preventDefault()
@@ -126,7 +131,9 @@ export function SettingsDialog({ target, onNavigate, onClose }: {
             <Icon name="close" />
           </button>
         </div>
-        <Tabs selectedKey={tab} onSelectionChange={key => onNavigate(key === 'directories' ? directory : key === 'general' ? 'general' : 'notifications')}>
+        <Tabs selectedKey={tab} onSelectionChange={key => {
+          if (isSettingsTab(key)) onNavigate(key === 'directories' ? directory : key)
+        }}>
           <TabList aria-label={t('settings.title')} className={styles.tabs}>
             {TABS.map(item => <Tab key={item} id={item} className={styles.tab}>{t(`settings.tabs.${item}`)}</Tab>)}
           </TabList>
@@ -148,6 +155,7 @@ export function SettingsDialog({ target, onNavigate, onClose }: {
             <NotificationSettings />
             <GrowthRules onDirty={setRuleDirty} />
           </TabPanel>
+          <TabPanel id="appearance" className={styles.panel}><AppearanceSettings /></TabPanel>
         </Tabs>
         {blocker.state === 'blocked' && <ModalOverlay isOpen isDismissable className={styles.overlay}
           onOpenChange={open => { if (!open) blocker.reset() }}>

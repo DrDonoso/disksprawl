@@ -1,0 +1,11 @@
+{
+  "kind": "new",
+  "en": {
+    "title": "Five color palettes for the interface and size map",
+    "body": "Preview Classic, Forest, Lagoon, Plum and Terracotta in Settings → Appearance. Each works in light, dark or automatic mode. Your browser remembers your choice. The Changes map still uses coral for increases and teal for decreases."
+  },
+  "es": {
+    "title": "Cinco paletas de colores para la interfaz y el mapa de tamaño",
+    "body": "Prueba Clásica, Bosque, Laguna, Ciruela y Terracota en Ajustes → Apariencia. Todas funcionan en modo claro, oscuro o automático. El navegador recuerda tu elección. En el mapa de cambios, el coral sigue indicando aumentos y el verde azulado, descensos."
+  }
+}
