@@ -170,8 +170,8 @@ security headers, plus `worker-src 'self'` for its service worker.
 
 - Base images are pinned by digest, GitHub Actions by commit, and ncdu and gdu by version and
   SHA-256 checksum; Python and npm packages are locked.
-- CodeQL analyzes every pull request, dependency review blocks new dependencies with known
-  high-severity vulnerabilities, and Dependabot proposes updates weekly.
+- CodeQL analyzes every pull request, dependency review fails the ones that add dependencies with
+  known vulnerabilities, moderate or worse, and Dependabot proposes updates weekly.
 - Published images are built from scratch from the commit that passed CI, for amd64 and arm64.
 
 ## Deployment checklist

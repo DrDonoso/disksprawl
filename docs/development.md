@@ -229,8 +229,9 @@ The repository variable `CI_RUNNER` can name a self-hosted runner label for the 
 branches. Pull requests from forks always run on GitHub-hosted runners.
 
 [`codeql.yml`](../.github/workflows/codeql.yml) analyzes the Python, TypeScript and workflow code,
-and [`dependency-review.yml`](../.github/workflows/dependency-review.yml) blocks pull requests that
-add dependencies with known high-severity vulnerabilities.
+and [`dependency-review.yml`](../.github/workflows/dependency-review.yml) fails pull requests that
+add a dependency with a known vulnerability, moderate or worse, or a library under the GPL, LGPL,
+AGPL or SSPL, which would put conditions on distributing DiskSprawl.
 
 ## Supply chain
 
