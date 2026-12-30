@@ -249,7 +249,13 @@ once DiskSprawl is opened at its HTTPS address, **⚙ Settings → Notifications
 
 Each release is published to Docker Hub as `drdonoso/disksprawl:latest` and as a CalVer tag
 (`20261115`, or `20261115.02` for a second release that day), for amd64 and arm64, with a GitHub
-release listing its changes. To update:
+release listing its changes.
+
+The **Version** button at the bottom of the directories menu opens the release notes and shows
+whether an update is available. The server checks the latest stable release over HTTPS to
+`api.github.com` (port 443) when the app requests it. It caches the result for an hour, or
+five minutes if the check fails. Without that connection the dot stays gray; the app and its
+bundled notes still work. To update:
 
 ```bash
 docker compose pull

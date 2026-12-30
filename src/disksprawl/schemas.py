@@ -540,6 +540,12 @@ class VersionOut(Contract):
     build_date: str
 
 
+class VersionStatusOut(Contract):
+    version: str
+    status: Literal["current", "available", "local", "unknown"]
+    latest: str | None = None
+
+
 class HealthOut(Contract):
     status: str
 

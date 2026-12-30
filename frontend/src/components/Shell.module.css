@@ -58,6 +58,11 @@
   font-weight: 700;
 }
 
+.sidebar, .drawer {
+  display: flex;
+  flex-direction: column;
+}
+
 .sidebar {
   position: fixed;
   top: var(--topbar-height);
@@ -65,7 +70,6 @@
   left: 0;
   z-index: 20;
   width: var(--sidebar-width);
-  overflow-y: auto;
   background: var(--surface);
   border-right: 1px solid var(--border);
 }
@@ -76,14 +80,13 @@
 
 .overlay {
   width: min(90vw, 315px);
-  height: 100%;
+  height: calc(100% - var(--demo-banner-height, 0px));
   background: var(--surface);
-  overflow-y: auto;
   box-shadow: 4px 0 18px rgba(0, 0, 0, 0.2);
 }
 
-.drawer { outline: none; }
-.drawer > button { margin: 8px 0 0 14px; }
+.drawer { height: 100%; outline: none; }
+.close { flex: none; margin: 8px 0 0 14px; }
 
 .backdrop {
   position: fixed;

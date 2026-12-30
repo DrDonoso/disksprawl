@@ -484,6 +484,12 @@ export interface VersionOut {
   version: string
 }
 
+export interface VersionStatusOut {
+  latest: string | null
+  status: 'current' | 'available' | 'local' | 'unknown'
+  version: string
+}
+
 export interface WhatsNewOut {
   seen: string[] | null
 }

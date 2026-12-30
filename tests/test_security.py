@@ -37,6 +37,7 @@ def test_with_a_password_a_session_is_required(protected: TestClient) -> None:
     assert protected.get("/api/directories").json() == {"code": "unauthenticated"}
     assert protected.get("/api/directories").status_code == 401
     assert protected.get("/api/dashboard").status_code == 401
+    assert protected.get("/api/version/status").status_code == 401
     assert protected.post("/api/directories/1/inspect-files", headers=WRITE, json={
         "scan_id": 1, "scan_finished_at": "2026-01-01T00:00:00Z", "path": "",
     }).status_code == 401

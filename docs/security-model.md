@@ -140,16 +140,21 @@ so trusting a network that untrusted clients can use would let them evade it. Se
   include the values of their parameters, and unexpected errors log their type and stack trace but
   not their message. When an engine fails, its last error lines are logged, and they may quote
   folder names. The address of a device with notifications is never logged, only its push service.
-- **Outgoing connections**: none, except the notifications of the devices that turn them on. Each
-  one is encrypted for its device, so only that device can read it (Web Push, RFC 8291), signed
-  with a key derived from the session signing key (RFC 8292), and sent to the device's push service:
-  Apple's, Google's, Mozilla's or Microsoft's, the only addresses DiskSprawl sends to, never
-  following a redirect. A notification can carry directory names, sizes, a scan's duration and
-  failure reason, or a projected percentage and time remaining, never a path, file name or raw
+- **Version checks**: the server requests the latest public release of `DrDonoso/disksprawl`
+  from `api.github.com` over HTTPS, without following redirects. GitHub sees the source IP
+  and the `DiskSprawl` user agent, not the installed version, credentials or scan data. The
+  comparison and the cache are local. Unlike the public `/api/version` probe, the check at
+  `/api/version/status` requires a session when a password is set.
+- **Notifications** are the only other outgoing connections, for devices that turn them on.
+  Each one is encrypted for its device (Web Push, RFC 8291), signed with a key derived from the
+  session signing key (RFC 8292), and sent only to the device's push service (Apple's, Google's,
+  Mozilla's or Microsoft's), never following a redirect. A notification can carry directory
+  names, sizes, a scan's duration and failure reason, or a projected percentage and time
+  remaining, never a path, file name or raw
   filesystem ID. Folder alerts carry sizes, limits, dates and numeric identifiers only: the app
   resolves the folder inside the selected directory after the usual session check. The rules use
   stored scan results, not filesystem paths supplied to a scanner. Forecasts are calculated
-  locally. Without HTTPS, browsers offer no notifications, so nothing is ever sent.
+  locally. Without HTTPS, browsers offer no notifications, so none are sent.
 - **Favorites** are shared across the installation and visible on Home and in History.
   SQLite stores the directory ID, relative folder path and one size per scan that recorded
   it, even after the map expires. Adding a favorite reads stored results only. Removing it

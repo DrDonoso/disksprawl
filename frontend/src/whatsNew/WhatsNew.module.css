@@ -1,14 +1,38 @@
-.trigger { position: relative; }
-.dot {
-  position: absolute;
-  top: 5px;
-  right: 4px;
-  width: 10px;
-  height: 10px;
-  border: 2px solid var(--surface);
-  border-radius: 50%;
-  background: var(--primary);
+.trigger, .version {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
+
+.trigger {
+  flex: none;
+  justify-content: center;
+  min-height: 44px;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.trigger:hover { background: var(--surface-2); color: var(--text); }
+.trigger:focus-visible { outline-offset: -4px; }
+.version { font-size: 0.9rem; }
+
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #96949d;
+}
+
+.dot[data-status='current'] { background: #239456; }
+.dot[data-status='available'] { background: #e57a15; }
 
 .overlay {
   position: fixed;

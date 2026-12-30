@@ -48,6 +48,7 @@ src/disksprawl/          FastAPI application
   growth.py              folder rules, previews and alerts from stored scans
   notifications.py       notifications: what each device is told, queued and sent in rounds
   webpush.py             Web Push: encryption, VAPID signature, the push services
+  releases.py            cached comparison of the installed image with the latest GitHub release
   security.py, auth.py   host and origin checks, headers, optional password
   engines/               the worker process and the Native, du, ncdu and gdu engines
   migrations/            Alembic migrations
@@ -191,8 +192,8 @@ the few `<code>` chunks rendered by the `rich` helper.
 ## What's new notes
 
 Changes people will notice come with a note in `frontend/src/whatsNew/notes/`, one JSON file named
-`YYYY-MM-DD-slug.json`. A dot on the sparkles button in the top bar tells visitors there are
-unread updates; opening it shows these first, then the full archive on the next visit:
+`YYYY-MM-DD-slug.json`. After an update, only unread notes open automatically, even if the
+directories menu is closed. The version at the bottom of the menu opens the full archive by month:
 
 ```json
 {
@@ -204,8 +205,13 @@ unread updates; opening it shows these first, then the full archive on the next 
 
 `kind` is `new`, `improved` or `fixed`; titles have at most 70 characters and bodies 300, on one
 line. The file name is the note's permanent id: never rename or delete a released note. The server
-stores which ids have been read (`GET /api/whats-new`, `POST /api/whats-new/seen`); a new install
-marks everything read without showing it.
+stores which ids have been read across the installation (`GET /api/whats-new`,
+`POST /api/whats-new/seen`); a new install marks everything read without showing it.
+
+The dot reflects the release check, **not** the read status. `GET /api/version` is a public,
+local probe. `GET /api/version/status` uses the normal session check and compares CalVer tags
+on the server. Local builds and browser tests skip GitHub. The demo simulates an up-to-date
+release and the backend tests use stand-ins for GitHub.
 
 ## The demo
 

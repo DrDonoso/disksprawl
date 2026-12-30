@@ -31,6 +31,7 @@ from .db import Directory, Scan, transaction, utcnow
 from .engines import EngineInfo
 from .errors import AppError
 from .notifications import Notifier
+from .releases import ReleaseChecker
 from .scanning import Scanner
 from .scheduler import Scheduler
 from .schemas import (
@@ -77,6 +78,7 @@ from .schemas import (
     SubfolderPath,
     TreeOut,
     VersionOut,
+    VersionStatusOut,
     WhatsNewOut,
     WhatsNewSeenIn,
 )
@@ -185,6 +187,15 @@ def login(body: LoginIn, request: Request, response: Response) -> None:
 def logout(request: Request, response: Response) -> None:
     get_auth(request).revoke(request.cookies.get(COOKIE))
     response.delete_cookie(COOKIE, path="/", httponly=True, samesite="strict")
+
+
+# Release check (unlike the public version probe, this can contact GitHub).
+
+
+@router.get("/version/status", response_model=VersionStatusOut)
+async def version_status(request: Request) -> VersionStatusOut:
+    checker: ReleaseChecker = request.app.state.releases
+    return await checker.status()
 
 
 # Engines, folders and schedules

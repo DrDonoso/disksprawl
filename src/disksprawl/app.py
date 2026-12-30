@@ -19,6 +19,7 @@ from .db import create_db_engine, migrate, session_factory
 from .engines import detect_engines
 from .errors import AppError
 from .notifications import Notifier
+from .releases import ReleaseChecker
 from .scanning import Scanner
 from .scheduler import Scheduler
 from .schemas import HealthOut
@@ -80,6 +81,7 @@ def create_app(config: Settings | None = None) -> FastAPI:
                 f"{info.version} ({info.binary or 'built in'})" if info.available else "missing",
             )
         application.state.auth = Auth(settings, sessions)
+        application.state.releases = ReleaseChecker(settings.image_tag)
         notifier = Notifier(sessions, settings)
         application.state.notifier = notifier
         scanner = Scanner(

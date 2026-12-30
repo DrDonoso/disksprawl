@@ -116,7 +116,7 @@ const SHOTS = [
     name: 'sidebar',
     path: '/directories/2',
     device: { ...DESKTOP, deviceScaleFactor: 2 },
-    clip: { x: 0, y: 0, width: 720, height: 730 },
+    clip: { x: 0, y: 0, width: 720, height: DESKTOP.viewport.height },
     capture: scan,
   },
   {

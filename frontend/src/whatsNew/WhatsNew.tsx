@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Dialog, Heading, Modal, ModalOverlay } from 'react-aria-components'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { api } from '../api/client'
-import { useWhatsNew } from '../api/hooks'
+import { useVersion, useVersionStatus, useWhatsNew } from '../api/hooks'
 import type { WhatsNewOut } from '../api/schema.gen'
 import { Icon, type IconName } from '../components/Icon'
 import { useI18n } from '../i18n'
@@ -21,6 +21,7 @@ async function markRead(queryClient: QueryClient, ids: readonly string[]): Promi
     try {
       await api('/whats-new/seen', 'POST', { ids: ids.slice(start, start + BATCH) })
     } catch {
+      console.warn('Read updates could not be saved. They may be shown again on the next visit.')
       return
     }
   }
@@ -39,8 +40,11 @@ function NoteCard({ note, heading: Level, titleRef }: { note: Note; heading: 'h4
   </li>
 }
 
-function Window({ title, intro, onClose, children, footer }: { title: string; intro: string; onClose: () => void; children: React.ReactNode; footer?: React.ReactNode }) {
+type View = 'all' | Note[]
+
+function WhatsNewDialog({ view, version, onClose }: { view: View; version: ReactNode; onClose: () => void }) {
   const { t } = useI18n()
+  const title = t('whatsNew.title')
   return <ModalOverlay isOpen isDismissable className={styles.overlay} onOpenChange={open => { if (!open) onClose() }}>
     <Modal className={styles.modal}>
       <Dialog className={styles.dialog} aria-label={title}>
@@ -48,15 +52,15 @@ function Window({ title, intro, onClose, children, footer }: { title: string; in
           <Heading slot="title" level={2}>{title}</Heading>
           <button type="button" className="icon-button" aria-label={t('common.close')} onClick={onClose}><Icon name="close" /></button>
         </div>
-        <p className="muted">{intro}</p>
-        {children}
-        {footer}
+        <p className={styles.version} role="status">{version}</p>
+        <p className="muted">{t(view === 'all' ? 'whatsNew.allIntro' : 'whatsNew.intro')}</p>
+        {view === 'all' ? <AllNotes /> : <UnreadNotes notes={view} onClose={onClose} />}
       </Dialog>
     </Modal>
   </ModalOverlay>
 }
 
-function NewsDialog({ notes, onClose }: { notes: Note[]; onClose: () => void }) {
+function UnreadNotes({ notes, onClose }: { notes: Note[]; onClose: () => void }) {
   const { t } = useI18n()
   const [shown, setShown] = useState(NEWS_SHOWN)
   const firstRevealed = useRef<HTMLElement | null>(null)
@@ -65,75 +69,88 @@ function NewsDialog({ notes, onClose }: { notes: Note[]; onClose: () => void }) 
     if (revealedFrom.current >= 0) firstRevealed.current?.focus()
   }, [shown])
   const hidden = notes.length - shown
-  return <Window title={t('whatsNew.title')} intro={t('whatsNew.intro')} onClose={onClose}
-    footer={<div className={styles.footer}>
-      {hidden > 0 && <button type="button" className="button secondary" onClick={() => { revealedFrom.current = shown; setShown(shown + NEWS_SHOWN) }}>
-        {t('whatsNew.showMore', { count: Math.min(hidden, NEWS_SHOWN) })}
-      </button>}
-      <button type="button" className="button" onClick={onClose}>{t('whatsNew.gotIt')}</button>
-    </div>}>
+  return <>
     <ul className={styles.notes}>
       {notes.slice(0, shown).map((note, index) => <NoteCard key={note.id} note={note} heading="h4"
         titleRef={index === revealedFrom.current ? element => { firstRevealed.current = element } : undefined} />)}
     </ul>
-  </Window>
+    <div className={styles.footer}>
+      {hidden > 0 && <button type="button" className="button secondary" onClick={() => { revealedFrom.current = shown; setShown(shown + NEWS_SHOWN) }}>
+        {t('whatsNew.showMore', { count: Math.min(hidden, NEWS_SHOWN) })}
+      </button>}
+      <button type="button" className="button" onClick={onClose}>{t('whatsNew.gotIt')}</button>
+    </div>
+  </>
 }
 
-function AllNotesDialog({ onClose }: { onClose: () => void }) {
+function AllNotes() {
   const { locale, t } = useI18n()
   const month = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' })
-  return <Window title={t('whatsNew.title')} intro={t('whatsNew.allIntro')} onClose={onClose}>
+  return <>
     {NOTES.length === 0 && <p className="muted">{t('whatsNew.empty')}</p>}
     {byMonth(NOTES).map(group => <section key={group.month} className={styles.month}>
       <h4 className={styles.monthTitle}>{month.format(new Date(`${group.month}T00:00:00Z`))}</h4>
       <ul className={styles.notes}>{group.notes.map(note => <NoteCard key={note.id} note={note} heading="h5" />)}</ul>
     </section>)}
-  </Window>
+  </>
 }
 
-/** Signal unread notes without interrupting a scan or an open directory. */
-export function WhatsNew() {
+function useVersionLabel() {
   const { t } = useI18n()
+  const installed = useVersion()
+  const check = useVersionStatus()
+  const version = check.data?.version ?? installed.data?.version
+  const label = t('whatsNew.version', { version: version ?? (installed.isPending || check.isPending ? '…' : '—') })
+  if (check.isPending) return { label, status: 'checking', text: t('whatsNew.checking') }
+  if (check.isSuccess) {
+    const { status, latest } = check.data
+    if (status !== 'available') return { label, status, text: t(`whatsNew.${status}`) }
+    if (latest) return { label, status, text: t('whatsNew.available', { version: latest }) }
+  }
+  return { label, status: 'unknown', text: t('whatsNew.unknown') }
+}
+
+/** The shell owns the dialog even when the menu is hidden or the mobile drawer unmounts. */
+export function useWhatsNewDialog({ busy, closeMenu }: { busy: boolean; closeMenu: () => void }) {
+  const { t } = useI18n()
+  const { label, status, text } = useVersionLabel()
   const queryClient = useQueryClient()
   const answer = useWhatsNew()
-  const [news, setNews] = useState<Note[] | null>(null)
-  const [showNews, setShowNews] = useState(false)
-  const [all, setAll] = useState(false)
+  const [view, setView] = useState<View | null>(null)
   const decided = useRef(false)
   const button = useRef<HTMLButtonElement>(null)
 
-  // Decided from the first answer only: nothing recorded (a new install) has nothing to catch up on.
+  // Only the popup has to wait for other dialogs; a new install can mark everything read at once.
   useEffect(() => {
-    if (decided.current || !answer.data) return
+    const seen = answer.data?.seen
+    if (decided.current || seen === undefined || (busy && seen !== null)) return
     decided.current = true
-    const seen = answer.data.seen
     const unread = NOTES.filter(note => !seen?.includes(note.id))
-    if (seen === null || unread.length === 0) void markRead(queryClient, unread.map(note => note.id))
-    else setNews(byKind(unread))
-  }, [answer.data])
+    if (seen === null) void markRead(queryClient, unread.map(note => note.id))
+    else if (unread.length) setView(byKind(unread))
+  }, [answer.data, busy, queryClient])
 
-  function closeNews() {
-    if (news) void markRead(queryClient, news.map(note => note.id))
-    setNews(null)
-    setShowNews(false)
-    requestAnimationFrame(() => button.current?.focus())
+  function openArchive() {
+    decided.current = true
+    closeMenu()
+    setView('all')
   }
 
-  function closeAll() {
-    void markRead(queryClient, NOTES.map(note => note.id))
-    setAll(false)
-    requestAnimationFrame(() => button.current?.focus())
+  function close() {
+    if (!view) return
+    const notes = view === 'all' ? NOTES : view
+    void markRead(queryClient, notes.filter(note => !answer.data?.seen?.includes(note.id)).map(note => note.id))
+    setView(null)
+    if (view === 'all') requestAnimationFrame(() => button.current?.focus())
   }
 
-  return <>
-    <button ref={button} type="button" className={`icon-button ${styles.trigger}`} aria-label={t('whatsNew.title')}
-      aria-description={news ? t('whatsNew.unread', { count: news.length }) : undefined}
-      title={news ? t('whatsNew.unread', { count: news.length }) : t('whatsNew.title')}
-      onClick={() => news ? setShowNews(true) : setAll(true)}>
-      <Icon name="sparkles" />
-      {news && <span className={styles.dot} aria-hidden="true" />}
-    </button>
-    {news && showNews && <NewsDialog notes={news} onClose={closeNews} />}
-    {all && <AllNotesDialog onClose={closeAll} />}
-  </>
+  const title = `${text} · ${t('whatsNew.view')}`
+  const dot = <span className={styles.dot} data-status={status} aria-hidden="true" />
+  return {
+    button: <button ref={button} type="button" className={styles.trigger} title={title}
+      aria-label={`${label} · ${title}`} aria-haspopup="dialog" onClick={openArchive}>
+      {dot}{label}
+    </button>,
+    dialog: view && <WhatsNewDialog view={view} version={<>{dot}{label} · {text}</>} onClose={close} />,
+  }
 }
