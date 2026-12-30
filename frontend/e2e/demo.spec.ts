@@ -627,6 +627,39 @@ test('compact screens show the two largest folders, keep the list order and expo
   await expectAccessible(page)
 })
 
+test('the version stays below the scrolling menu and opens the archive on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 480 })
+  await enter(page)
+  const version = page.getByRole('button', { name: /Up to date · View what's new/ })
+  const nav = page.getByRole('navigation', { name: en.sidebar.label })
+  await expect(nav.getByRole('link', { name: /^Documents/ })).toBeVisible()
+  await expect(version).toBeInViewport({ ratio: 1 })
+  await expect(version.locator('[data-status]')).toHaveCSS('background-color', 'rgb(35, 148, 86)')
+  const box = await version.boundingBox()
+  const banner = await page.getByRole('complementary', { name: en.demo.banner.label }).boundingBox()
+  if (!box || !banner) throw new Error('missing version or banner')
+  expect(box.y + box.height).toBeCloseTo(banner.y, 0)
+  expect(await nav.evaluate(element => {
+    element.scrollTop = element.scrollHeight
+    return element.scrollTop
+  })).toBeGreaterThan(0)
+  expect(await version.boundingBox()).toEqual(box)
+
+  await page.setViewportSize({ width: 390, height: 600 })
+  await expect(version).toBeHidden()
+  const toggle = page.getByRole('button', { name: en.shell.toggleMenu })
+  await toggle.click()
+  await expect(version).toBeInViewport({ ratio: 1 })
+  await version.press('Enter')
+  const dialog = page.getByRole('dialog', { name: en.whatsNew.title })
+  await expect(dialog).toContainText(en.whatsNew.allIntro)
+  await expect(dialog).toContainText(en.whatsNew.current)
+  await expectAccessible(page)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(toggle).toBeFocused()
+})
+
 test('on a phone the menu covers the page and closes after choosing', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await enter(page)

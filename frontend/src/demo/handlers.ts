@@ -4,7 +4,7 @@
  * validation, the error format). A request no handler answers gets a 501 and a console error.
  */
 import { http, HttpResponse, type HttpHandler, type JsonBodyType, type PathParams } from 'msw'
-import type { DirectoryIn, FavoriteIn, FileInspectionIn, GrowthRuleIn, PinIn, SettingsIn, WhatsNewSeenIn } from '../api/schema.gen'
+import type { DirectoryIn, FavoriteIn, FileInspectionIn, GrowthRuleIn, PinIn, SettingsIn, VersionStatusOut, WhatsNewSeenIn } from '../api/schema.gen'
 import { contentDisposition } from './scanLog'
 import { DemoError, DemoStore } from './store'
 
@@ -111,8 +111,13 @@ function unavailable(operation: string): HttpHandler {
   }))
 }
 
+const DEMO_VERSION = __DEMO_BUILD_DATE__.replaceAll('-', '')
+
 export const handlers: HttpHandler[] = [
-  http.get('/api/version', route(() => ({ version: 'demo', build_date: __DEMO_BUILD_DATE__ }))),
+  http.get('/api/version', route(() => ({ version: DEMO_VERSION, build_date: __DEMO_BUILD_DATE__ }))),
+  http.get('/api/version/status', route(() => ({
+    version: DEMO_VERSION, status: 'current', latest: DEMO_VERSION,
+  } satisfies VersionStatusOut))),
   http.get('/api/auth/status', route(() => ({ enabled: false, authenticated: true }))),
   http.post('/api/auth/login', route(async ({ request }) => {
     const value = await body<{ password?: unknown }>(request)

@@ -6,7 +6,7 @@ import { useAuthStatus, useDirectories, useSettings } from '../api/hooks'
 import { useI18n } from '../i18n'
 import { volumeSummary, type VolumeSummary } from '../lib/dashboard'
 import { useMediaQuery } from '../lib/hooks'
-import { WhatsNew } from '../whatsNew/WhatsNew'
+import { useWhatsNewDialog } from '../whatsNew/WhatsNew'
 import { Icon } from './Icon'
 import { Preferences } from './Preferences'
 import { isSettingsTab, SettingsDialog, type SettingsTarget } from './SettingsDialog'
@@ -58,6 +58,7 @@ export function Shell({ banner }: { banner?: ReactNode }) {
   const [hidden, setHidden] = useState(storedHidden)
   const [overlayOpen, setOverlayOpen] = useState(false)
   const [settings, openSettings] = useSettingsTarget()
+  const news = useWhatsNewDialog({ busy: settings !== null || overlayOpen, closeMenu: () => setOverlayOpen(false) })
   const visible = compact ? overlayOpen : !hidden
   const issues = items.filter(item => item.last_attempt || item.last_scan?.error_count).length
     + volumes.filter(volume => volume.capacity.percent >= (config.data?.warn_percent ?? 80)).length
@@ -85,8 +86,11 @@ export function Shell({ banner }: { banner?: ReactNode }) {
     queryClient.setQueryData(['auth'], { enabled: true, authenticated: false })
   }
 
-  const menu = <Sidebar data={directories.data?.items} volumes={volumes} settings={config.data} error={directories.error}
-    onSelect={() => setOverlayOpen(false)} onAdd={() => { setOverlayOpen(false); openSettings('new') }} />
+  const menu = <>
+    <Sidebar data={directories.data?.items} volumes={volumes} settings={config.data} error={directories.error}
+      onSelect={() => setOverlayOpen(false)} onAdd={() => { setOverlayOpen(false); openSettings('new') }} />
+    {news.button}
+  </>
 
   return <div className={styles.app}>
     <a className="skip-link" href="#content">{t('shell.skipToContent')}</a>
@@ -102,7 +106,6 @@ export function Shell({ banner }: { banner?: ReactNode }) {
       </Link>
       <div className={styles.actions}>
         <Preferences />
-        <WhatsNew />
         <button type="button" className="icon-button" aria-label={t('settings.tabs.notifications')} title={t('settings.tabs.notifications')}
           onClick={() => openSettings('notifications')}>
           <Icon name="bell" />
@@ -121,7 +124,7 @@ export function Shell({ banner }: { banner?: ReactNode }) {
       ? <ModalOverlay isOpen={visible} isDismissable onOpenChange={setOverlayOpen} className={styles.backdrop}>
         <Modal className={styles.overlay}>
           <Dialog id="directory-list" aria-label={t('sidebar.label')} className={styles.drawer}>
-            <button type="button" className="icon-button" aria-label={t('common.close')} onClick={() => setOverlayOpen(false)}>
+            <button type="button" className={`icon-button ${styles.close}`} aria-label={t('common.close')} onClick={() => setOverlayOpen(false)}>
               <Icon name="close" />
             </button>
             {menu}
@@ -138,6 +141,7 @@ export function Shell({ banner }: { banner?: ReactNode }) {
       </main>
       {banner}
     </div>
+    {news.dialog}
     {settings !== null && <SettingsDialog target={settings} onNavigate={openSettings} onClose={() => openSettings(null)} />}
   </div>
 }

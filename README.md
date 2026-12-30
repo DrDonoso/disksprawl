@@ -159,8 +159,8 @@ and exactly which folders grew or shrank between two scans. It only ever reads y
 
 | A scan in progress | The directories menu |
 | :--: | :--: |
-| <img src="docs/screenshots/scanning.png" alt="Photos directory while it is scanned: progress bar at 54 percent, time left, folders, files and bytes read and the folder being read"> | <img src="docs/screenshots/sidebar.png" alt="Close-up of the directories menu: volume bars, last update, a scan in progress and a warning for a failed scan"> |
-| Live counters and an estimate based on the previous scan. | Scan issues and volume use at a glance. Directories sharing a volume have a single capacity bar. |
+| <img src="docs/screenshots/scanning.png" alt="Photos directory while it is scanned: progress bar at 54 percent, time left, folders, files and bytes read and the folder being read"> | <img src="docs/screenshots/sidebar.png" alt="Directories menu with scan progress, volume bars and the installed version with a green dot at the bottom"> |
+| Live counters and an estimate based on the previous scan. | Scan issues and volume use at a glance. Select the version at the bottom for **What's new**. |
 
 <p align="center">
   <img src="docs/screenshots/mobile.png" alt="DiskSprawl on a phone" width="320"><br>
@@ -176,6 +176,7 @@ flowchart LR
   browser["Browser"] -- "port 7780" --> app["DiskSprawl container<br/>FastAPI API + React app<br/>scheduler and scan queue"]
   app -- "one scan at a time:<br/>Native, du, ncdu or gdu" --> folders[("Your folders<br/>mounted read-only under /data")]
   app --> db[("SQLite<br/>data volume")]
+  app -. "latest release tag" .-> github["GitHub API"]
   app -. "notifications, encrypted<br/>(only if a device turns them on)" .-> push["The browsers'<br/>push services"]
 ```
 
@@ -186,9 +187,9 @@ flowchart LR
   stored in SQLite with the totals, so the treemap, the changes and the history are queries, not
   new scans. Each scan also writes a log file, with its progress, every folder it could not read
   and where its time went.
-- Notifications use Web Push: each one is encrypted for the device that asked for it and sent
-  through its browser's push service (Apple, Google, Mozilla or Microsoft), the only connections
-  DiskSprawl makes.
+- The server checks GitHub for the latest release without sending your installed version or scan
+  data. Its only other outgoing connections are Web Push notifications, encrypted for the device
+  that asked for them and sent through its browser's push service (Apple, Google, Mozilla or Microsoft).
 - **Backend**: Python 3.14, FastAPI, SQLAlchemy 2 and Alembic, SQLite, APScheduler, ijson and
   cryptography.
 - **Frontend**: React 19, TypeScript, Vite, TanStack Query and React Aria Components; the treemap
@@ -242,6 +243,11 @@ To try it from the source code with a synthetic sample tree instead, see
 covers reverse proxies and HTTPS, network shares, permissions and troubleshooting.
 
 ## Updating and backups
+
+At the bottom of the directories menu, the dot next to **Version** is green when you're up to
+date, orange when an update is available and gray while checking or if the version can't be
+compared. Select the version to see **What's new**. After you update, only unread notes open
+automatically. DiskSprawl never installs updates for you.
 
 ```bash
 docker compose pull

@@ -24,7 +24,9 @@ when the maps have expired. The **Home** link in the menu brings you back from a
 The welcome dialog also offers shortcuts to changes in Media and issues in Backups. Dismiss it
 once per tab, or reopen it from **Demo guide** in the bottom bar. The reminder that the data is
 synthetic and the link to the source code stay visible. Reloading still resets the data. There
-is no password. Everything else works as in a real installation:
+is no password. The version at the bottom of the directories menu opens **What's new**. The
+demo uses its build date as an example version and shows it as up to date without contacting
+GitHub. Everything else works as in a real installation:
 
 - browse the four directories and their shared volumes, treemaps (including earlier scans),
   searchable folder lists and interactive history;

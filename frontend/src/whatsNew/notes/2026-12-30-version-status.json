@@ -1,0 +1,11 @@
+{
+  "kind": "improved",
+  "en": {
+    "title": "See if DiskSprawl is up to date",
+    "body": "The dot next to the version at the bottom of the menu is green when you're up to date and orange when an update is available. Select the version to see all changes. After an update, only unread notes open automatically."
+  },
+  "es": {
+    "title": "Comprueba si DiskSprawl está al día",
+    "body": "El punto junto a la versión, al pie del menú, es verde si estás al día y naranja si hay una actualización. Pulsa la versión para ver todas las novedades. Tras actualizar, se abren automáticamente solo las que te faltan por leer."
+  }
+}

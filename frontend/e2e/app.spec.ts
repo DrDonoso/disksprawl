@@ -171,6 +171,33 @@ test('settings explain every option, and the menu remembers being hidden', async
   await expect(page.getByRole('navigation', { name: 'Directories' })).toBeVisible()
 })
 
+test('unread notes wait for settings, not for the menu or a version check', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('disksprawl_sidebar_hidden', '1'))
+  await page.route('**/api/whats-new', route => route.fulfill({ json: { seen: [] } }), { times: 1 })
+  await page.goto('/?settings=general')
+  const settings = page.getByRole('dialog', { name: 'Settings' })
+  const news = page.getByRole('dialog', { name: "What's new" })
+  await expect(settings).toBeVisible()
+  await expect(news).toHaveCount(0)
+  await settings.getByRole('button', { name: 'Close' }).click()
+  await expect(news).toContainText('Local build, not checked for updates')
+  await expect(news.locator('[data-status]')).toHaveCSS('background-color', 'rgb(150, 148, 157)')
+  const saved = page.waitForResponse('**/api/whats-new/seen')
+  await page.keyboard.press('Escape')
+  expect((await saved).ok()).toBe(true)
+  await expect(news).toBeHidden()
+
+  await page.route('**/api/version/status', route => route.fulfill({
+    json: { version: '20261115', status: 'available', latest: '20261115.02' },
+  }))
+  await page.reload()
+  await page.getByRole('button', { name: /Show or hide the directories/ }).click()
+  const version = page.getByRole('button', { name: /Version 20261115 · Available: 20261115.02/ })
+  await expect(version.locator('[data-status]')).toHaveCSS('background-color', 'rgb(229, 122, 21)')
+  await version.click()
+  await expect(news).toContainText('Everything that has changed, by month.')
+})
+
 test.describe('in a Spanish browser', () => {
   test.use({ locale: 'es-ES' })
 

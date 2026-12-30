@@ -46,6 +46,7 @@ def main() -> None:
         data_dir=base / "state",
         scan_root=scan_root,
         frontend_dir=ROOT / "frontend" / "dist",
+        image_tag="development",  # Never look up a release from a browser test.
         _env_file=None,  # type: ignore[call-arg]
     )
     logging.basicConfig(level=logging.WARNING)

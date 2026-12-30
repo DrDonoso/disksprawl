@@ -6,7 +6,7 @@ import type {
   DirectorySummaryOut, EngineListOut, FavoriteIn, FavoriteListOut, FavoriteOut, FileInspectionIn, FileInspectionOut, FolderHistoryOut,
   GrowthEvaluationOut, GrowthRuleIn, GrowthRuleListOut, GrowthRuleOut,
   PinListOut, ProgressOut, RetainedScanListOut, RetentionPreviewOut, ScanListOut, ScanOut, SettingsIn, SettingsOut, TreeOut,
-  VersionOut, WhatsNewOut,
+  VersionOut, VersionStatusOut, WhatsNewOut,
 } from './schema.gen'
 
 /** How often screens refresh: every 2 s while a scan is queued or running, otherwise every 30 s. */
@@ -18,6 +18,14 @@ export const useAuthStatus = () => useQuery({ queryKey: ['auth'], queryFn: () =>
 export const useWhatsNew = () => useQuery({ queryKey: ['whats-new'], queryFn: () => api<WhatsNewOut>('/whats-new'), staleTime: Infinity })
 
 export const useVersion = () => useQuery({ queryKey: ['version'], queryFn: () => api<VersionOut>('/version'), staleTime: Infinity })
+
+export const useVersionStatus = () => useQuery({
+  queryKey: ['version-status'],
+  queryFn: ({ signal }) => api<VersionStatusOut>('/version/status', 'GET', undefined, signal),
+  staleTime: 5 * 60_000,
+  refetchInterval: 60 * 60_000,
+  retry: false,
+})
 
 export function useDirectories(enabled = true) {
   return useQuery({
