@@ -251,15 +251,28 @@ AGPL or SSPL, which would put conditions on distributing DiskSprawl.
   `scripts/install-engines.sh` and in [the notices](../licenses/THIRD-PARTY.txt).
 - The published image is built without a layer cache, from the commit that passed CI.
 
+The image uses the same pinned Python base to build and run the virtual environment. Only the
+installed application and its production dependencies cross over from the Python build, with
+precompiled bytecode for startup and scan workers. A separate build stage strips unused symbols
+from native extensions, so neither the original libraries nor `binutils` add weight to the final
+image. Each platform's build checks that uvloop, httptools and the C extensions of ijson and
+SQLAlchemy are available.
+
 ## Releases
 
 [`docker-deploy.yml`](../.github/workflows/docker-deploy.yml) runs on every push to `main` that
-changes more than documentation. It runs the whole CI, then builds the image for `linux/amd64` and
-`linux/arm64` and pushes it to Docker Hub as `drdonoso/disksprawl:latest` and as a CalVer tag: the
-date (`20261115`), with a suffix for further releases that day (`20261115.02`). Finally it creates
-a GitHub release with that tag. Its notes start with the "What's new" notes added since the
-previous release (`scripts/release_notes.py`), followed by the generated list of merged pull
-requests.
+changes more than documentation. After CI passes, `scripts/release_tag.sh` selects a CalVer tag
+unused in both Git and Docker Hub: the UTC date (`20261115`), with a suffix for further releases
+that day (`20261115.02`).
+
+Two native GitHub-hosted runners build `linux/amd64` and `linux/arm64` in parallel with the same
+version and build date. They push by digest only. Once both succeed, the publish job checks the
+tag is still free and publishes one image index as `drdonoso/disksprawl:latest` and the CalVer
+tag. If a partial retry finds that tag taken, re-run all jobs to select a fresh one.
+
+Finally it creates a GitHub release with that tag. Its notes start with the "What's new" notes
+added since the previous release (`scripts/release_notes.py`), followed by the generated list of
+merged pull requests.
 
 It needs two repository secrets: `DOCKER_USERNAME` and `DOCKER_PASSWORD`, a Docker Hub access
 token with permission to push to the repository. Forks build and test, but never publish.

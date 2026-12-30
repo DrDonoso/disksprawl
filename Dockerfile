@@ -17,33 +17,49 @@ RUN NCDU_BASE_URL="${NCDU_BASE_URL:-https://dev.yorhel.nl/download}" sh /install
 
 FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
 
-FROM python:3.15-slim@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928 AS runtime
+FROM python:3.15-slim@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928 AS python
+
+FROM python AS backend
+ENV UV_LINK_MODE=copy \
+    UV_NO_CACHE=1 \
+    UV_PYTHON_DOWNLOADS=never
+WORKDIR /app
+COPY pyproject.toml uv.lock ./
+RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
+    uv sync --locked --no-dev --no-install-project
+COPY README.md LICENSE ./
+COPY src/ ./src/
+RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
+    uv sync --locked --no-dev --no-editable --compile-bytecode
+
+# Install binutils in parallel with the backend build. Strip before copying into the runtime:
+# shrinking a file in a later layer would still ship the original shared library.
+FROM python AS venv
+RUN --mount=type=tmpfs,target=/var/lib/apt/lists \
+    apt-get update && apt-get install -y --no-install-recommends binutils
+COPY --from=backend /app/.venv /app/.venv
+RUN find /app/.venv -type f -name '*.so' -exec strip --strip-unneeded {} +
+
+FROM python AS runtime
 ENV TZ=Etc/UTC \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
-    UV_COMPILE_BYTECODE=1 \
-    UV_LINK_MODE=copy \
-    UV_NO_CACHE=1 \
-    UV_PYTHON_DOWNLOADS=never \
     PATH="/app/.venv/bin:$PATH"
 # The application runs from /app/.venv: the system pip is never used, and removing it also drops
 # the outdated packages it vendors.
 RUN python -m pip uninstall --yes --root-user-action=ignore pip \
     && groupadd --gid 1000 app && useradd --uid 1000 --gid app --create-home app
 WORKDIR /app
-COPY pyproject.toml uv.lock ./
-RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
-    uv sync --locked --no-dev --no-install-project
-COPY README.md LICENSE ./
-# The licenses of ncdu, gdu and the rest of the third-party software in the image.
-COPY licenses/ ./licenses/
-COPY src/ ./src/
-# Building the project leaves build/ and an .egg-info in the source tree; the venv has the copy.
-RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
-    uv sync --locked --no-dev --no-editable \
-    && rm -rf build src/*.egg-info
+COPY --from=venv /app/.venv ./.venv
+# Reject a build that would silently fall back to slower Python implementations.
+RUN python - <<'PY'
+import httptools, ijson, sqlalchemy, uvloop
+assert ijson.backend == "yajl2_c", ijson.backend
+assert sqlalchemy.util.has_compiled_ext(), "Missing SQLAlchemy C extensions"
+PY
 COPY --from=engines /engines/ /usr/local/bin/
-COPY alembic.ini docker-entrypoint.sh ./
+COPY LICENSE alembic.ini docker-entrypoint.sh ./
+COPY licenses/ ./licenses/
 COPY --from=frontend /frontend/dist ./frontend/dist
 # The engines must run on this platform; du (GNU coreutils) and ionice (util-linux) come with Debian.
 RUN mkdir -p /app/data /data && chown app:app /app/data \

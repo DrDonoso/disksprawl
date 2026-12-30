@@ -14,76 +14,103 @@ permissions: {}
 concurrency:
   group: disksprawl-release
   cancel-in-progress: false
+env:
+  IMAGE: drdonoso/disksprawl
 jobs:
   validate:
     # A reusable workflow called with `./` is resolved from the running commit, with no checkout.
     uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
-  publish:
+  version:
     needs: validate
     # Forks build and test like upstream, but only this repository publishes the image.
     if: github.ref == 'refs/heads/main' && github.repository == 'DrDonoso/disksprawl'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 5
     permissions:
-      contents: write # gh release create
-    env:
-      IMAGE: drdonoso/disksprawl
+      contents: read
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      date: ${{ steps.version.outputs.date }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout-tags
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # every tag, for the CalVer sequence
           persist-credentials: false
-      # arm64 (a Raspberry Pi, an ARM NAS or mini PC) is built under emulation.
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-        with:
-          platforms: arm64
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+      - &docker-login
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
-      # A version is free when neither a git tag nor an image tag has it: published images are
-      # never overwritten.
       - name: Compute serialized CalVer
         id: version
-        shell: bash
         run: |
-          set -euo pipefail
-          image_exists() { # image_exists <tag>
-            local output
-            if output=$(docker buildx imagetools inspect "$IMAGE:$1" 2>&1); then return 0; fi
-            if grep -q 'not found' <<<"$output"; then return 1; fi
-            echo "::error::Could not check whether $IMAGE:$1 exists: $output"
-            exit 1
-          }
-          day=$(date -u +%Y%m%d)
-          version="$day"
-          number=2
-          while git rev-parse --verify --quiet "refs/tags/$version" >/dev/null || image_exists "$version"; do
-            version=$(printf '%s.%02d' "$day" "$number")
-            number=$((number + 1))
-          done
-          echo "value=$version" >> "$GITHUB_OUTPUT"
+          tag=$(bash scripts/release_tag.sh "$IMAGE")
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
-      # No layer cache: the image is built from scratch, so nothing another job wrote to the shared
-      # Actions cache can end up in the published image.
+  build:
+    needs: version
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      amd64: ${{ steps.digest.outputs.amd64 }}
+      arm64: ${{ steps.digest.outputs.arm64 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - *docker-login
+      # Build natively without importing a shared layer cache. Neither tag moves until both succeed.
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        id: build
         with:
           context: .
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: |
-            ${{ env.IMAGE }}:latest
-            ${{ env.IMAGE }}:${{ steps.version.outputs.value }}
+          platforms: linux/${{ matrix.arch }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
           build-args: |
-            IMAGE_TAG=${{ steps.version.outputs.value }}
-            BUILD_DATE=${{ steps.version.outputs.date }}
+            IMAGE_TAG=${{ needs.version.outputs.tag }}
+            BUILD_DATE=${{ needs.version.outputs.date }}
+      # Matrix job outputs are merged by name, so each runner must set only its own key.
+      - id: digest
+        env:
+          ARCH: ${{ matrix.arch }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: echo "$ARCH=${DIGEST:?}" >> "$GITHUB_OUTPUT"
+  publish:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # gh release create
+    env:
+      VERSION: ${{ needs.version.outputs.tag }}
+    steps:
+      - *checkout-tags
+      - *docker-login
+      - name: Publish the multi-platform image
+        env:
+          AMD64: ${{ needs.build.outputs.amd64 }}
+          ARM64: ${{ needs.build.outputs.arm64 }}
+        run: |
+          # A retry of failed jobs can reuse a tag selected before a newer release.
+          bash scripts/release_tag.sh "$IMAGE" "${VERSION:?}"
+          docker buildx imagetools create --tag "$IMAGE:$VERSION" --tag "$IMAGE:latest" \
+            "$IMAGE@${AMD64:?}" "$IMAGE@${ARM64:?}"
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.version.outputs.value }}
         run: |
           notes="$RUNNER_TEMP/whats-new.md"
           : > "$notes"

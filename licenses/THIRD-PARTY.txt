@@ -2,7 +2,7 @@ Third-party software in the DiskSprawl image
 ============================================
 
 DiskSprawl itself is distributed under the MIT license (LICENSE). Its Docker image also contains
-the following programs, unmodified, under their own licenses.
+the following programs under their own licenses.
 
 ncdu 2.9.1 - /usr/local/bin/ncdu
   The NCurses Disk Usage analyzer by Yorhel, https://dev.yorhel.nl/ncdu
@@ -22,9 +22,10 @@ du and nice (GNU coreutils), ionice (util-linux) and the other Debian packages o
 base image
   Their licenses are in /usr/share/doc/<package>/copyright.
 
-Python 3.14
-  Its license is in /usr/local/lib/python3.14/LICENSE.txt.
+Python 3
+  Its license is in /usr/local/lib/python3.*/LICENSE.txt.
 
-The Python packages DiskSprawl uses are listed in uv.lock; their licenses are in their metadata
-under /app/.venv/lib/python3.14/site-packages/*.dist-info. The web interface bundles the npm
-packages listed in frontend/package-lock.json.
+The Python packages DiskSprawl uses are listed in the repository's uv.lock; their licenses are in
+their metadata under /app/.venv/lib/python3.*/site-packages/*.dist-info. The image strips unused
+symbols from their native extensions. The web interface bundles the npm packages listed in
+frontend/package-lock.json.
