@@ -1,7 +1,7 @@
 # Base images are pinned by digest (the tag is kept for readability); Dependabot updates both.
 
 # The web app: plain JavaScript and CSS, so it is built once on the build machine's platform.
-FROM --platform=$BUILDPLATFORM node:26-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS frontend
+FROM --platform=$BUILDPLATFORM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS frontend
 WORKDIR /frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -9,7 +9,7 @@ COPY frontend/ ./
 RUN npm run build
 
 # Static builds of ncdu and gdu for the target platform, pinned by version and SHA-256.
-FROM --platform=$BUILDPLATFORM node:26-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS engines
+FROM --platform=$BUILDPLATFORM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS engines
 ARG TARGETARCH
 ARG NCDU_BASE_URL=""
 COPY scripts/install-engines.sh /install-engines.sh
